@@ -177,7 +177,9 @@ extension AI {
                 onAbort: { error in try? await onAbort?(AIStreamTextAbortEvent(steps: [], reason: request.abortSignal?.reason ?? error.map { String(describing: $0) })) },
                 reportsStepErrors: reportsStepErrors,
                 steeringAttempt: steeringAttempt,
-                modelCallTelemetry: modelCallTelemetry
+            modelCallTelemetry: modelCallTelemetry,
+            promptWarnings: languageModelPromptWarnings(preparedRequest.messages),
+            singleStepResult: AISteeringContext.streamResults
         )
         let stepTimedStream = streamWithTimeout(
             retriedStream,
@@ -583,6 +585,9 @@ extension AI {
                                 stopped: stopped,
                                 reachedStepLimit: experimentalSteering?.hasPendingMessages == true
                             )
+                            if stopped || (canContinueWithSteering && index == maxSteps - 1) {
+                                stepResults.setStoppedBy(.stopCondition)
+                            }
                             continuation.finish()
                             return
                         }
@@ -604,11 +609,18 @@ extension AI {
                             stepResults.append(completedStep)
                             await toolTelemetry.recordStepEnd(completedStep)
                             try stepDeadline.throwIfTimedOut()
+                            if hasPendingTextApproval(completedStep.toolApprovalRequests, responses: completedStep.toolApprovalResponses) {
+                                steeringEndReason = .waitingForToolResults
+                                continuation.finish()
+                                return
+                            }
                             let isTruncated = step.finishReason == "length" || step.finishReason == "content-filter"
                             if pendingProviderExecutedToolCallIDs.isEmpty && unresolvedCalls.isEmpty && experimentalSteering?.hasPendingMessages != true && !isTruncated { _ = experimentalSteering?.promoteQueuedMessage() }
-                            let canContinue = !pendingProviderExecutedToolCallIDs.isEmpty || experimentalSteering?.hasPendingMessages == true
+                            let canContinue = unresolvedCalls.isEmpty
+                                && (!pendingProviderExecutedToolCallIDs.isEmpty || experimentalSteering?.hasPendingMessages == true)
                             if canContinue, try await isStopConditionMet(stopWhen, steps: steps) {
                                 steeringEndReason = .stopCondition
+                                stepResults.setStoppedBy(.stopCondition)
                                 try stepDeadline.throwIfTimedOut()
                                 continuation.finish()
                                 return
@@ -629,6 +641,9 @@ extension AI {
                             let steeringPending = experimentalSteering?.hasPendingMessages == true
                             guard (!pendingProviderExecutedToolCallIDs.isEmpty || steeringPending), index < maxSteps - 1 else {
                                 steeringEndReason = steeringPending ? .stopCondition : .finished
+                                if steeringPending || !pendingProviderExecutedToolCallIDs.isEmpty {
+                                    stepResults.setStoppedBy(.stopCondition)
+                                }
                                 try stepDeadline.throwIfTimedOut()
                                 continuation.finish()
                                 return
@@ -676,13 +691,16 @@ extension AI {
                         stepResults.append(completedStep)
                         await toolTelemetry.recordStepEnd(completedStep)
                         try stepDeadline.throwIfTimedOut()
-                        if toolExecution.needsUserApproval || !unresolvedCalls.isEmpty || toolExecution.results.count < executableCalls.count {
+                        if toolExecution.needsUserApproval
+                            || hasPendingTextApproval(completedStep.toolApprovalRequests, responses: completedStep.toolApprovalResponses)
+                            || !unresolvedCalls.isEmpty || toolExecution.results.count < executableCalls.count {
                             steeringEndReason = .waitingForToolResults
                             continuation.finish()
                             return
                         }
                         if try await isStopConditionMet(stopWhen, steps: steps) {
                             steeringEndReason = .stopCondition
+                            stepResults.setStoppedBy(.stopCondition)
                             try stepDeadline.throwIfTimedOut()
                             continuation.finish()
                             return
@@ -706,6 +724,7 @@ extension AI {
                     }
 
                     steeringEndReason = experimentalSteering?.hasPendingMessages == true ? .stopCondition : .finished
+                    stepResults.setStoppedBy(.stopCondition)
                     continuation.finish()
                 } catch {
                     if isCausedByAbort(error) { steeringEndReason = .aborted }

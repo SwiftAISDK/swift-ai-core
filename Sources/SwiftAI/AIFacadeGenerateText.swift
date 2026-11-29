@@ -29,10 +29,14 @@ extension AI {
         steeringAttempt: AISteeringModelAttempt? = nil,
         onStepError: AIGenerateTextOnStepError?
     ) async throws -> TextGenerationResult {
+        let promptWarnings = languageModelPromptWarnings(request.messages)
         let request = try await downloadUnsupportedPromptAssets(
             in: prepareLanguageModelCallOptions(request),
             supportedURLs: model.supportedURLs
         )
+        if !promptWarnings.isEmpty {
+            await AIWarningLogging.logWarnings(promptWarnings, providerID: nil, modelID: nil)
+        }
         let result = try await withTelemetry(
             operationID: "ai.generateText",
             providerID: model.providerID,
@@ -48,6 +52,8 @@ extension AI {
             providerMetadata: { $0.providerMetadata },
             responseMetadata: { $0.responseMetadata },
             wrapLanguageModelCall: true,
+            logEmptyWarnings: promptWarnings.isEmpty,
+            warningsToLog: { result in Array(result.warnings.dropFirst(promptWarnings.count)) },
             stepError: { error in
                 try? await onStepError?(AIGenerateTextStepErrorEvent(stepNumber: 0, providerID: model.providerID, modelID: model.modelID, request: request, error: error))
             },
@@ -59,6 +65,7 @@ extension AI {
                 modelRequest.abortSignal = steeringAttempt.signal
             }
             var result = try await model.generate(modelRequest)
+            result.warnings.insert(contentsOf: promptWarnings, at: 0)
             if let steeringAttempt {
                 steeringAttempt.closeWindow()
                 try steeringAttempt.checkForInterrupt()
@@ -102,6 +109,13 @@ extension AI {
                     )
                 ]
             }
+            result.stoppedBy = textStoppedBy(
+                finishReason: result.finishReason,
+                calls: result.toolCalls,
+                results: result.toolResults,
+                approvals: result.toolApprovalRequests,
+                approvalResponses: result.toolApprovalResponses
+            )
             return result
         }
         try validateEnforcedToolChoice(
@@ -343,6 +357,7 @@ extension AI {
                 let steeringWaiting = experimentalSteering?.hasPendingMessages == true || (!isTruncated && experimentalSteering?.promoteQueuedMessage() == true)
                 let canContinueWithSteering = steeringWaiting
                     && unresolvedCalls.isEmpty && executableCalls.isEmpty
+                    && !hasPendingTextApproval(finalStep.toolApprovalRequests, responses: finalStep.toolApprovalResponses)
                     && result.finishReason != "interrupted" && result.finishReason != "error"
                 let stopped = canContinueWithSteering ? try await isStopConditionMet(stopWhen, steps: result.steps) : false
                 if canContinueWithSteering, !stopped, index < maxSteps - 1 {
@@ -360,6 +375,15 @@ extension AI {
                     stopped: stopped,
                     reachedStepLimit: experimentalSteering?.hasUndeliveredMessages == true && index == maxSteps - 1
                 )
+                result.stoppedBy = stopped || (canContinueWithSteering && index == maxSteps - 1)
+                    ? .stopCondition
+                    : textStoppedBy(
+                        finishReason: finalStep.finishReason,
+                        calls: finalStep.toolCalls,
+                        results: finalStep.toolResults,
+                        approvals: finalStep.toolApprovalRequests,
+                        approvalResponses: finalStep.toolApprovalResponses
+                    )
                 return result
             }
 
@@ -421,12 +445,22 @@ extension AI {
             result.responseMessages = responseMessages + stepResponseMessages
             result.steps = steps
             lastResult = result
-            if toolExecution.needsUserApproval || !unresolvedCalls.isEmpty || toolExecution.results.count < executableCalls.count {
+            if toolExecution.needsUserApproval
+                || hasPendingTextApproval(step.toolApprovalRequests, responses: step.toolApprovalResponses)
+                || !unresolvedCalls.isEmpty || toolExecution.results.count < executableCalls.count {
                 steeringEndReason = .waitingForToolResults
+                result.stoppedBy = textStoppedBy(
+                    finishReason: step.finishReason,
+                    calls: step.toolCalls,
+                    results: step.toolResults,
+                    approvals: step.toolApprovalRequests,
+                    approvalResponses: step.toolApprovalResponses
+                )
                 return result
             }
             if try await isStopConditionMet(stopWhen, steps: steps) {
                 steeringEndReason = .stopCondition
+                result.stoppedBy = .stopCondition
                 return result
             }
             responseMessages.append(contentsOf: stepResponseMessages)
@@ -449,6 +483,7 @@ extension AI {
         result.warnings = allWarnings
         result.responseMessages = responseMessages
         result.steps = steps
+        result.stoppedBy = .stopCondition
         return result
         } catch {
             if isCausedByAbort(error) { experimentalSteering?.end(.aborted) }

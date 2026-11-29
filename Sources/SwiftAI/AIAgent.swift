@@ -12,6 +12,7 @@ public struct AIAgentCallOptions: Sendable {
     public var retryPolicy: AIRetryPolicy?
     public var telemetry: Telemetry.Options?
     public var experimentalSteering: AISteering?
+    public var onWarning: AICallback<AIWarningLogEvent>? = nil
 
     public init(
         requestOptions: AIChatRequestOptions = AIChatRequestOptions(),
@@ -83,6 +84,8 @@ public struct AIToolLoopAgent: AIAgent {
     public var onStepError: AIGenerateTextOnStepError?
     public var onError: AIGenerationOnError?
     public var onAbort: AIStreamTextOnAbort?
+    /// The agent's warning handler. Call options may override it for one run.
+    public var onWarning: AICallback<AIWarningLogEvent>? = nil
 
     public init(
         id: String? = nil,
@@ -183,7 +186,8 @@ public struct AIToolLoopAgent: AIAgent {
                 retryPolicy: retryPolicy(for: options),
                 telemetry: options.telemetry ?? telemetry,
                 experimentalSteering: options.experimentalSteering,
-                onStepError: onStepError
+                onStepError: onStepError,
+                onWarning: options.onWarning ?? onWarning
             )
         } catch {
             if !isCausedByAbort(error), options.abortSignal?.isAborted != true {
@@ -204,25 +208,31 @@ public struct AIToolLoopAgent: AIAgent {
         } catch {
             return failingPartStream(error)
         }
-        return AI.streamText(
-            model: model,
-            request: preparedRequest,
-            executableTools: executableTools,
-            maxSteps: maxSteps,
-            stopWhen: effectiveStopConditions,
-            prepareStep: prepareStep,
-            toolCallers: toolCallers,
-            toolApproval: toolApproval,
-            timeoutNanoseconds: options.timeoutNanoseconds ?? timeoutNanoseconds,
-            timeout: options.streamTimeout
-                ?? (options.timeoutNanoseconds == nil ? streamTimeout : nil),
-            retryPolicy: retryPolicy(for: options),
-            telemetry: options.telemetry ?? telemetry,
-            experimentalSteering: options.experimentalSteering,
-            onStepError: onStepError,
-            onError: onError,
-            onAbort: onAbort
-        )
+        let makeStream = {
+            AI.streamText(
+                model: model,
+                request: preparedRequest,
+                executableTools: executableTools,
+                maxSteps: maxSteps,
+                stopWhen: effectiveStopConditions,
+                prepareStep: prepareStep,
+                toolCallers: toolCallers,
+                toolApproval: toolApproval,
+                timeoutNanoseconds: options.timeoutNanoseconds ?? timeoutNanoseconds,
+                timeout: options.streamTimeout
+                    ?? (options.timeoutNanoseconds == nil ? streamTimeout : nil),
+                retryPolicy: retryPolicy(for: options),
+                telemetry: options.telemetry ?? telemetry,
+                experimentalSteering: options.experimentalSteering,
+                onStepError: onStepError,
+                onError: onError,
+                onAbort: onAbort
+            )
+        }
+        if let callback = options.onWarning ?? onWarning {
+            return AIWarningLogging.withStreamCallback(callback, operation: makeStream)
+        }
+        return makeStream()
     }
 
     private var effectiveStopConditions: [AIStopCondition] {

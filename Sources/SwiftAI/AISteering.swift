@@ -56,6 +56,7 @@ public final class AISteering: @unchecked Sendable {
     private enum State { case idle, running, ended }
     private let lock = NSLock()
     private var state: State = .idle
+    private var endReason: AISteeringNotDeliveredReason = .finished
     private var pending: [Pending] = []
     private var queued: [Pending] = []
     private var taken: [Pending] = []
@@ -92,7 +93,7 @@ public final class AISteering: @unchecked Sendable {
             if let existing = receipts[id] { return existing }
             let receipt = AISteeringReceipt()
             receipts[id] = receipt
-            if state == .ended { receipt.resolve(.notDelivered(id: id, message: message, reason: .finished)) }
+            if state == .ended { receipt.resolve(.notDelivered(id: id, message: message, reason: endReason)) }
             else if queued { self.queued.append(Pending(id: id, message: message, receipt: receipt)) }
             else {
                 pending.append(Pending(id: id, message: message, receipt: receipt))
@@ -153,8 +154,9 @@ public final class AISteering: @unchecked Sendable {
     func resolveTakenMessages(stepNumber: Int, sentMessages: [AIMessage]) -> [AISteeringDeliveredMessage] {
         let messages = lock.withLock { () -> [Pending] in defer { taken.removeAll() }; return taken }
         var delivered: [AISteeringDeliveredMessage] = []
+        let sentUserContent = sentMessages.filter { $0.role == .user }.map { $0.content.map(steeringContentIdentity) }
         for item in messages {
-            if sentMessages.contains(where: { $0.role == .user && $0.content == item.message.content }) {
+            if sentUserContent.contains(item.message.content.map(steeringContentIdentity)) {
                 delivered.append(.init(id: item.id, message: item.message))
                 item.receipt.resolve(.delivered(id: item.id, message: item.message, stepNumber: stepNumber))
             } else { item.receipt.resolve(.notDelivered(id: item.id, message: item.message, reason: .removedByPrepareStep)) }
@@ -165,12 +167,28 @@ public final class AISteering: @unchecked Sendable {
         let messages = lock.withLock { () -> [Pending] in
             guard state == .running else { return [] }
             state = .ended
+            endReason = reason
             interruptWatcher = nil
             interruptRequested = false
             defer { pending.removeAll(); taken.removeAll(); queued.removeAll() }
             return taken + pending + queued
         }
         for item in messages { item.receipt.resolve(.notDelivered(id: item.id, message: item.message, reason: reason)) }
+    }
+}
+
+/// A prepare-step hook can change provider routing metadata without changing
+/// the user's message. Match the content the model will actually receive.
+private func steeringContentIdentity(_ part: AIContentPart) -> AIContentPart {
+    switch part {
+    case let .text(text, _): .text(text)
+    case let .reasoning(text, _): .reasoning(text)
+    case let .imageURL(url, _): .imageURL(url)
+    case let .data(type, bytes, _): .data(mimeType: type, data: bytes)
+    case let .file(type, bytes, name, _): .file(mimeType: type, data: bytes, filename: name)
+    case let .providerReference(type, reference, name, _): .providerReference(mimeType: type, reference: reference, filename: name)
+    case let .custom(value, _): .custom(value)
+    default: part
     }
 }
 
@@ -289,8 +307,14 @@ public typealias AIStreamTextOnAbort = @Sendable (AIStreamTextAbortEvent) async 
 final class AISteeringStepResults: @unchecked Sendable {
     private let lock = NSLock()
     private var results: [AIToolStep] = []
+    private var stopReason: AITextStoppedBy?
+    private var abort: AIAbortError?
     func append(_ step: AIToolStep) { lock.withLock { results.append(step) } }
     var steps: [AIToolStep] { lock.withLock { results } }
+    func setStoppedBy(_ reason: AITextStoppedBy) { lock.withLock { stopReason = reason } }
+    var stoppedBy: AITextStoppedBy? { lock.withLock { stopReason } }
+    func recordAbort(_ reason: String?) { lock.withLock { abort = AIAbortError(reason: reason) } }
+    var abortError: AIAbortError? { lock.withLock { abort } }
 }
 
 enum AITelemetryStepContext {

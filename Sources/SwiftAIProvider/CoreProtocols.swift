@@ -50,6 +50,11 @@ public func isURLSupported(
 
 public typealias AITelemetryRedactor = @Sendable (JSONValue) throws -> JSONValue
 
+/// Opt-in metadata redaction for provider models other than language models.
+public protocol AITelemetryRedactingModel: Sendable {
+    var telemetryRedactor: AITelemetryRedactor? { get }
+}
+
 public protocol LanguageModel: Sendable {
     /// Provider-owned view of SDK metadata for telemetry. Raw application data is preserved.
     var telemetryRedactor: AITelemetryRedactor? { get }

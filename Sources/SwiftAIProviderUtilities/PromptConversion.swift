@@ -128,6 +128,45 @@ private func promptURLMediaType(_ url: String) -> String {
     return URL(string: url).flatMap { types[$0.pathExtension.lowercased()] } ?? "application/octet-stream"
 }
 
+package func languageModelPromptWarnings(_ messages: [AIMessage]) -> [AIWarning] {
+    messages.flatMap { message in
+        message.content.flatMap { part -> [AIWarning] in
+            if message.role == .user, case .imageURL = part {
+                return [AIWarning(type: "deprecated", setting: "\"image\" content part",
+                    message: "The \"image\" content part type is deprecated. Use a \"file\" part with mediaType: 'image' (or a more specific image/* subtype) instead.")]
+            }
+            guard case let .toolResult(result) = part,
+                  let value = (result.modelOutput ?? result.result).objectValue,
+                  value["type"]?.stringValue == "content",
+                  let items = value["value"]?.arrayValue else { return [] }
+            return items.compactMap(legacyToolResultWarning)
+        }
+    }
+}
+
+private func legacyToolResultWarning(_ item: JSONValue) -> AIWarning? {
+    guard let type = item["type"]?.stringValue else { return nil }
+    let replacement: String
+    switch type {
+    case "file-data", "image-data": replacement = "{ type: 'data', data }"
+    case "file-url", "image-url": replacement = "{ type: 'url', url }"
+    case "file-id", "file-reference", "image-file-id", "image-file-reference":
+        replacement = "{ type: 'reference', reference }"
+    default: return nil
+    }
+    let location = type == "image-url" ? "mediaType 'image' (or a specific image/* subtype)" : "mediaType"
+    var message = "The \"\(type)\" type for tool result content is deprecated. Use the \"file\" type with \(location) and \(replacement) instead."
+    if type == "file-url", item["mediaType"]?.stringValue?.isEmpty != false {
+        // The URL can be signed. Never put it in a warning or its telemetry copy.
+        let inferred = item["url"]?.stringValue.map(promptURLMediaType) ?? "application/octet-stream"
+        let inference = inferred == "application/octet-stream"
+            ? "Unable to infer media type from URL. Defaulting to 'application/octet-stream'."
+            : "Inferred media type '\(inferred)' from URL."
+        message = "A \"file-url\" tool result content part is missing a \"mediaType\". \(inference) \(message)"
+    }
+    return AIWarning(type: "deprecated", setting: "\"tool-result\" content of type \"\(type)\"", message: message)
+}
+
 func convertToLanguageModelPrompt(_ prompt: StandardizedPrompt) throws -> [AIMessage] {
     let messages = (prompt.instructions ?? []) + prompt.messages.map(convertToLanguageModelMessage)
     var combinedMessages: [AIMessage] = []

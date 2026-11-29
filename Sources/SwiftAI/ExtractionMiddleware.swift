@@ -130,13 +130,25 @@ public func simulateStreamingMiddleware() -> AILanguageModelMiddleware {
                         continuation.yield(.responseMetadata(result.responseMetadata))
                     }
 
-                    if !result.reasoning.isEmpty {
+                    func emitReasoning(_ text: String, metadata: [String: JSONValue] = [:]) {
                         let partID = String(id)
-                        continuation.yield(.reasoningStart(id: partID))
-                        continuation.yield(.reasoningDeltaPart(id: partID, delta: result.reasoning))
+                        continuation.yield(.reasoningStart(id: partID, providerMetadata: metadata))
+                        continuation.yield(.reasoningDeltaPart(id: partID, delta: text))
                         continuation.yield(.reasoningEnd(id: partID))
                         id += 1
                     }
+                    let contentHasReasoning = result.content.contains { if case .reasoning = $0 { true } else { false } }
+                    // The legacy scalar form emitted reasoning first. Ordered
+                    // reasoning parts instead retain their position and metadata.
+                    let useScalarReasoning = !result.reasoning.isEmpty && (
+                        !contentHasReasoning || result.content == synthesizeResultContent(
+                            text: result.text, reasoning: result.reasoning, files: result.files,
+                            toolCalls: result.toolCalls, toolResults: result.toolResults,
+                            toolApprovalRequests: result.toolApprovalRequests,
+                            toolApprovalResponses: result.toolApprovalResponses, sources: result.sources
+                        )
+                    )
+                    if useScalarReasoning { emitReasoning(result.reasoning) }
 
                     for part in result.content {
                         let text: String
@@ -144,6 +156,9 @@ public func simulateStreamingMiddleware() -> AILanguageModelMiddleware {
                         switch part {
                         case let .text(value, providerMetadata), let .citedText(value, _, providerMetadata):
                             text = value; metadata = providerMetadata
+                        case let .reasoning(value, providerMetadata):
+                            if !useScalarReasoning { emitReasoning(value, metadata: providerMetadata) }
+                            continue
                         default: continue
                         }
                         guard !text.isEmpty || !part.citations.isEmpty else { continue }

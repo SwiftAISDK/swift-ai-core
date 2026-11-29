@@ -16,6 +16,14 @@ public enum AIResultContentPart: Equatable, Hashable, Sendable {
     case toolApprovalResponse(AIToolApprovalResponse)
 }
 
+/// Why the facade stopped requesting more model steps.
+public enum AITextStoppedBy: String, Codable, Equatable, Sendable {
+    case model
+    case stopCondition = "stop-condition"
+    case toolWithoutExecute = "tool-without-execute"
+    case approval
+}
+
 public struct TextGenerationResult: Sendable {
     public var content: [AIResultContentPart]
     public var text: String
@@ -24,6 +32,8 @@ public struct TextGenerationResult: Sendable {
     public var structuredOutputText: String?
     public var reasoning: String
     public var finishReason: String?
+    /// The facade's loop exit. Provider results may leave this unset.
+    public var stoppedBy: AITextStoppedBy? = nil
     public var usage: TokenUsage?
     public var files: [AIStreamFile]
     public var toolCalls: [AIToolCall]

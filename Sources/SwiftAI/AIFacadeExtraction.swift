@@ -48,7 +48,7 @@ extension AI {
             throw AIExtractionUnsupportedFieldTypeError(fieldID: id, fieldType: field.type, providerID: model.providerID, modelID: model.modelID)
         }
         let policy = try prepareRetries(maxRetries: maxRetries)
-        let dispatcher = TelemetryDispatcher(options: telemetry)
+        let dispatcher = TelemetryDispatcher(options: telemetry, redactor: (model as? any AITelemetryRedactingModel)?.telemetryRedactor)
         let callID = UUID().uuidString
         let started = DispatchTime.now().uptimeNanoseconds
         let start = AIExtractionStartEvent(callID: callID, providerID: model.providerID, modelID: model.modelID,
@@ -68,7 +68,7 @@ extension AI {
             let prepared = try await prepareDecisionState(state, abortSignal: abortSignal, download: download)
             let options = AIExtractionModelV4CallOptions(state: prepared, fields: fields, referenceDate: referenceDate,
                 maxOutputTokens: maxOutputTokens, reasoning: reasoning, abortSignal: abortSignal,
-                headers: withUserAgentSuffix(headers, "ai/7.0.179"), providerOptions: providerOptions)
+                headers: withUserAgentSuffix(headers, "ai/7.0.184"), providerOptions: providerOptions)
             let modelInput = input.map { _ in extractionTelemetryInput(state: .parts(prepared), fields: fields, referenceDate: referenceDate) }
             let modelStarted = DispatchTime.now().uptimeNanoseconds
             await dispatcher.record(telemetryEvent(kind: .modelCallStart, callID: callID, operationID: "ai.extract.doExtract",

@@ -3,21 +3,47 @@ import SwiftAIProvider
 
 
 public func serverSentEvents(from body: AsyncThrowingStream<Data, Error>) -> IncrementalServerSentEventSequence {
-    IncrementalServerSentEventSequence(body: body)
+    serverSentEvents(from: body, maxEventSize: ServerSentEventParser.defaultMaxEventSize)
+}
+
+public func serverSentEvents(
+    from body: AsyncThrowingStream<Data, Error>,
+    maxEventSize: Int
+) -> IncrementalServerSentEventSequence {
+    IncrementalServerSentEventSequence(body: body, maxEventSize: maxEventSize, cancelBody: {})
+}
+
+/// Parses an HTTP response incrementally and cancels its body if an event exceeds the limit.
+public func serverSentEvents(
+    from response: AIHTTPStreamResponse,
+    maxEventSize: Int = ServerSentEventParser.defaultMaxEventSize
+) -> IncrementalServerSentEventSequence {
+    IncrementalServerSentEventSequence(
+        body: response.body,
+        maxEventSize: maxEventSize,
+        cancelBody: { response.cancelBody() }
+    )
 }
 
 public struct IncrementalServerSentEventSequence: AsyncSequence {
     public typealias Element = ServerSentEvent
 
     let body: AsyncThrowingStream<Data, Error>
+    let maxEventSize: Int
+    let cancelBody: @Sendable () -> Void
 
     public func makeAsyncIterator() -> AsyncIterator {
-        AsyncIterator(bodyIterator: body.makeAsyncIterator())
+        AsyncIterator(
+            bodyIterator: body.makeAsyncIterator(),
+            parser: ServerSentEventParser(maxEventSize: maxEventSize),
+            cancelBody: cancelBody
+        )
     }
 
     public struct AsyncIterator: AsyncIteratorProtocol {
         var bodyIterator: AsyncThrowingStream<Data, Error>.AsyncIterator
-        var parser = ServerSentEventParser()
+        var parser: ServerSentEventParser
+        let cancelBody: @Sendable () -> Void
         var pendingEvents: [ServerSentEvent] = []
         var pendingIndex = 0
         var reachedEnd = false
@@ -33,7 +59,13 @@ public struct IncrementalServerSentEventSequence: AsyncSequence {
 
                 guard !reachedEnd else { return nil }
                 if let chunk = try await bodyIterator.next() {
-                    pendingEvents = try parser.append(chunk)
+                    do {
+                        pendingEvents = try parser.append(chunk)
+                    } catch {
+                        reachedEnd = true
+                        cancelBody()
+                        throw error
+                    }
                 } else {
                     reachedEnd = true
                     pendingEvents = try parser.finish()

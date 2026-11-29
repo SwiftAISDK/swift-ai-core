@@ -59,6 +59,20 @@ public enum AIWarningLogging {
         }
     }
 
+    package static func withCallback<Result>(
+        _ callback: @escaping AICallback<AIWarningLogEvent>,
+        operation: () async throws -> Result
+    ) async rethrows -> Result {
+        try await withLogger(AIWarningCallbackLogger(callback: callback), operation: operation)
+    }
+
+    package static func withStreamCallback<Result>(
+        _ callback: @escaping AICallback<AIWarningLogEvent>,
+        operation: () -> Result
+    ) -> Result {
+        $scopedState.withValue(.custom(AIWarningCallbackLogger(callback: callback)), operation: operation)
+    }
+
     public static func withLoggingDisabled<Result>(
         operation: () async throws -> Result
     ) async rethrows -> Result {
@@ -109,6 +123,15 @@ public enum AIWarningLogging {
     static func resetForTesting() {
         registry.resetForTesting()
         emittedDeprecations.reset()
+    }
+}
+
+private struct AIWarningCallbackLogger: AIWarningLogger {
+    let callback: AICallback<AIWarningLogEvent>
+
+    func logWarnings(_ event: AIWarningLogEvent) async {
+        guard !event.warnings.isEmpty else { return }
+        try? await callback(event)
     }
 }
 

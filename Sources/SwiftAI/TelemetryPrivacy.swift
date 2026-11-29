@@ -83,6 +83,7 @@ actor AITelemetryCallViews<Output: Sendable> {
     private var sanitizedResult: TextGenerationResult?
     private var originalError: (any Error)?
     private var sanitizedError: AIError?
+    private var sanitizedGatewayError: GatewayError?
     private var sanitizedDownloadError: AIDownloadError?
 
     func view(_ output: Output, redactor: AITelemetryRedactor) -> Output {
@@ -108,14 +109,19 @@ actor AITelemetryCallViews<Output: Sendable> {
         guard let redactor else { return error }
         originalError = error
         let sanitized: AIError
-        if let typed = error as? AIError, case var .apiCall(call) = typed {
-            if let body = call.requestBody { call.requestBody = try? redactor(body) }
-            if let parsed = try? JSONDecoder().decode(JSONValue.self, from: Data(call.responseBody.utf8)), let body = try? redactor(parsed) {
-                call.responseBody = (try? decisionJSONText(body)) ?? "AI SDK provider request failed"
-            } else { call.responseBody = "AI SDK provider request failed" }
-            call.message = "AI SDK provider request failed"
-            sanitized = .apiCall(call)
-        } else { sanitized = .invalidResponse(provider: "telemetry", message: "AI SDK operation failed") }
+        if let gateway = error as? GatewayError {
+            let copy = redactedGatewayError(gateway, redactor: redactor)
+            sanitizedGatewayError = copy
+            return copy
+        }
+        switch error as? AIError {
+        case let .apiCall(call):
+            sanitized = .apiCall(redactedAPICallError(call, redactor: redactor))
+        case let .gateway(gateway):
+            sanitized = .gateway(redactedGatewayError(gateway, redactor: redactor))
+        default:
+            sanitized = .invalidResponse(provider: "telemetry", message: "AI SDK operation failed")
+        }
         sanitizedError = sanitized
         return sanitized
     }
@@ -139,7 +145,31 @@ actor AITelemetryCallViews<Output: Sendable> {
            let forwarded = error as? AIDownloadError, sanitizedDownloadError == forwarded {
             return originalError
         }
+        if let originalError, let sanitizedGatewayError, let forwarded = error as? GatewayError,
+           sanitizedGatewayError == forwarded { return originalError }
         if let originalError, let sanitizedError, let forwarded = error as? AIError, sanitizedError == forwarded { return originalError }
         return error
     }
+}
+
+private func redactedAPICallError(_ error: AIAPICallError, redactor: AITelemetryRedactor) -> AIAPICallError {
+    var copy = error
+    copy.url = requestOrigin(copy.url)
+    if let body = copy.requestBody { copy.requestBody = try? redactor(body) }
+    if let parsed = try? JSONDecoder().decode(JSONValue.self, from: Data(copy.responseBody.utf8)),
+       let body = try? redactor(parsed) {
+        copy.responseBody = (try? decisionJSONText(body)) ?? "AI SDK provider request failed"
+    } else {
+        copy.responseBody = "AI SDK provider request failed"
+    }
+    copy.message = "AI SDK provider request failed"
+    return copy
+}
+
+private func redactedGatewayError(_ error: GatewayError, redactor: AITelemetryRedactor) -> GatewayError {
+    var copy = error
+    copy.message = "AI SDK provider request failed"
+    copy.response = copy.response.flatMap { try? redactor($0) }
+    copy.cause = copy.cause.map { redactedAPICallError($0, redactor: redactor) }
+    return copy
 }

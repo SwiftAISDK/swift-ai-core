@@ -8,7 +8,7 @@ extension AI {
     /// Starts native streaming transcription. Telemetry counts audio only as the model consumes it.
     public static func streamTranscribe(model: any StreamingTranscriptionModel, request: StreamingTranscriptionRequest,
                                         telemetry: Telemetry.Options? = nil) async throws -> StreamingTranscriptionResult {
-        let dispatcher = TelemetryDispatcher(options: telemetry)
+        let dispatcher = TelemetryDispatcher(options: telemetry, redactor: (model as? any AITelemetryRedactingModel)?.telemetryRedactor)
         guard dispatcher.isEnabled else { return try await model.stream(request) }
         let callID = UUID().uuidString
         let started = DispatchTime.now().uptimeNanoseconds

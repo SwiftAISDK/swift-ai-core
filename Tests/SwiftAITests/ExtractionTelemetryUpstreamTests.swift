@@ -59,7 +59,7 @@ import Testing
         #expect(events.map(\.operationID) == ["ai.extract", "ai.extract.doExtract", "ai.extract.doExtract", "ai.extract"])
         #expect(Set(events.map(\.callID)).count == 1)
         #expect(events.allSatisfy {
-            $0.providerID == "mock-provider" && $0.modelID == "mock-model-id" && $0.aiVersion == "7.0.179" &&
+            $0.providerID == "mock-provider" && $0.modelID == "mock-model-id" && $0.aiVersion == "7.0.184" &&
                 $0.functionID == "extract-test" && $0.input == nil && $0.runtimeContext.isEmpty
         })
         #expect(events.first?.maxRetries == 2)
@@ -140,6 +140,46 @@ import Testing
         #expect(!String(describing: events).contains("secret"))
     }
 
+    // ai@7.0.184 extract.test.ts, model and callback retain their respective raw inputs.
+    @Test func redactsOnlyFilePartOptionsAndLocationsInAllFourIntegrationEvents() async throws {
+        let recorder = ExtractTestRecorder()
+        let trace = ExtractionStateTrace()
+        let url = try #require(URL(string: "https://files.example.com/invoice.pdf?X-Amz-Signature=secret"))
+        let options: [String: JSONValue] = ["anthropic": ["title": "private-title", "context": "private-context"]]
+        let json: JSONValue = ["providerOptions": ["user": ["value": "keep"]]]
+        let bytes = Data([1, 2, 3])
+        let state: [AIDecisionStatePart] = [
+            .text("Invoice"),
+            .file(mediaType: "application/pdf", data: .url(url), providerOptions: options),
+            .json(json)
+        ]
+        let field = try #require(fields["invoiceNumber"])
+        let result = try await AI.experimentalExtract(
+            model: ExtractTestModel(answers: ["invoiceNumber": .init(type: .text, value: "INV-2041")],
+                onOptions: { await trace.record($0.state) }),
+            state: .parts(state), fields: ["invoiceNumber": field],
+            download: { requests in requests.map { _ in .init(data: bytes, mediaType: "application/pdf") } },
+            telemetry: .init(integrations: [recorder]), onStart: { await recorder.start($0) }
+        )
+        #expect(result.answers["invoiceNumber"]?.value == "INV-2041")
+        let events = await recorder.events
+        #expect(events.map(\.kind) == [.start, .modelCallStart, .modelCallEnd, .end])
+        for event in events {
+            let fileData: JSONValue = event.operationID == "ai.extract.doExtract"
+                ? ["type": "data", "data": .string(bytes.base64EncodedString())]
+                : "[redacted]"
+            #expect(event.input?["state"] == [
+                ["type": "text", "text": "Invoice"],
+                ["type": "file", "mediaType": "application/pdf", "data": fileData],
+                ["type": "json", "value": json]
+            ])
+        }
+        #expect(await recorder.started?.state == .parts(state))
+        #expect(await trace.state == [
+            .text("Invoice"), .file(mediaType: "application/pdf", data: .data(bytes), providerOptions: options), .json(json)
+        ])
+    }
+
     @Test func includesOnlySelectedRuntimeContextFields() async throws {
         let recorder = ExtractTestRecorder()
         _ = try await AI.experimentalExtract(model: ExtractTestModel(answers: answers), state: state, fields: fields,
@@ -166,7 +206,7 @@ import Testing
         }
         let events = await recorder.events
         #expect(events.map(\.kind) == [.start, .modelCallStart, .error])
-        #expect(events.last?.aiVersion == "7.0.179")
+        #expect(events.last?.aiVersion == "7.0.184")
         #expect(events.last?.callID == events.first?.callID)
         #expect(await recorder.ended == nil)
     }
@@ -190,11 +230,19 @@ private struct ExtractTestModel: AIExtractionModelV4 {
     let answers: [String: AIExtractionAnswer]
     var usage: AIDecisionModelUsage? = nil
     var failure: AIError? = nil
+    var onOptions: (@Sendable (AIExtractionModelV4CallOptions) async -> Void)? = nil
 
     func doExtract(_ options: AIExtractionModelV4CallOptions) async throws -> AIExtractionModelV4Result {
         if let failure { throw failure }
+        await onOptions?(options)
         return .init(answers: answers, usage: usage)
     }
+}
+
+private actor ExtractionStateTrace {
+    var state: [AIDecisionStatePart] = []
+
+    func record(_ state: [AIDecisionStatePart]) { self.state = state }
 }
 
 private actor ExtractTestRecorder: Telemetry.Integration {

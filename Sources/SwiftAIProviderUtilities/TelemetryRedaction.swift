@@ -6,6 +6,9 @@ import SwiftAIProvider
 public func redactTelemetryCredentials(_ value: JSONValue, redactor: AITelemetryRedactor) -> JSONValue {
     guard var object = value.objectValue else { return value }
     if let args = object["args"] { object["args"] = try? redactor(args) }
+    if let options = object["providerOptions"] {
+        object["providerOptions"] = (try? redactor(["providerOptions": options]))?["providerOptions"]
+    }
     for key in ["tools", "stepTools"] {
         if let tools = object[key]?.arrayValue { object[key] = .array(tools.map { redactTool($0, redactor: redactor) }) }
         else if let tools = object[key]?.objectValue { object[key] = .object(tools.mapValues { redactTool($0, redactor: redactor) }) }
@@ -14,7 +17,7 @@ public func redactTelemetryCredentials(_ value: JSONValue, redactor: AITelemetry
         if let metadata = object[key]?.arrayValue { object[key] = .array(metadata.map { redactMetadata($0, redactor: redactor) }) }
         else if let metadata = object[key] { object[key] = redactMetadata(metadata, redactor: redactor) }
     }
-    for key in ["requestBodyValues", "rawValue"] {
+    for key in ["requestBodyValues", "rawValue", "extraBody"] {
         if let body = object[key] { object[key] = try? redactor(body) }
     }
     for key in ["steps", "finalStep", "error", "cause", "errors", "lastError"] {

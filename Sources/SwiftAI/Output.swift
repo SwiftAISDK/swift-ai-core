@@ -23,6 +23,13 @@ public struct AIOutputGenerationResult<Output: Sendable>: Sendable {
     public var providerMetadata: [String: JSONValue]
     public var responseMetadata: AIResponseMetadata
     public var textResult: TextGenerationResult
+    public var stoppedBy: AITextStoppedBy {
+        textResult.stoppedBy ?? textStoppedBy(
+            finishReason: textResult.finishReason, calls: textResult.toolCalls,
+            results: textResult.toolResults, approvals: textResult.toolApprovalRequests,
+            approvalResponses: textResult.toolApprovalResponses
+        )
+    }
 
     public init(
         output: Output,
@@ -617,7 +624,7 @@ public enum Output {
 
 func structuredOutputTextResult(_ result: TextGenerationResult) -> TextGenerationResult {
     guard let finalStep = result.finalStep else { return result }
-    return TextGenerationResult(
+    var output = TextGenerationResult(
         text: finalStep.text,
         structuredOutputText: result.structuredOutputText,
         content: finalStep.content,
@@ -638,6 +645,8 @@ func structuredOutputTextResult(_ result: TextGenerationResult) -> TextGeneratio
         requestMetadata: result.requestMetadata,
         responseMetadata: finalStep.responseMetadata
     )
+    output.stoppedBy = result.stoppedBy
+    return output
 }
 
 private func shouldParseOutput(from result: TextGenerationResult) -> Bool {
@@ -782,7 +791,7 @@ private func mapLanguageStreamToOutputStream(
                 let content = contentStep.orderedContent.filter { $0.textValue != nil }
                     + sources.map(AIResultContentPart.source)
                     + files.map(AIResultContentPart.file)
-                let textResult = TextGenerationResult(
+                var textResult = TextGenerationResult(
                     text: text,
                     content: content,
                     reasoning: reasoning,
@@ -794,6 +803,11 @@ private func mapLanguageStreamToOutputStream(
                     rawValue: rawValues.isEmpty ? .string(text) : .array(rawValues),
                     warnings: warnings,
                     responseMetadata: responseMetadata
+                )
+                textResult.stoppedBy = textStoppedBy(
+                    finishReason: finishReason, calls: contentStep.toolCalls,
+                    results: contentStep.streamedToolResults, approvals: contentStep.approvalRequests,
+                    approvalResponses: contentStep.approvalResponses
                 )
                 continuation.yield(.output(AIOutputGenerationResult(textResult: textResult)))
                 continuation.yield(.finish(reason: finishReason, usage: usage))
@@ -904,7 +918,7 @@ func mapStructuredLanguageStreamToOutputStream<FinalOutput: Sendable, PartialOut
                     approvalRequests: [],
                     approvalResponses: []
                 )
-                let textResult = TextGenerationResult(
+                var textResult = TextGenerationResult(
                     text: finalStep.text,
                     content: finalStep.content,
                     reasoning: finalStep.reasoning,
@@ -921,6 +935,11 @@ func mapStructuredLanguageStreamToOutputStream<FinalOutput: Sendable, PartialOut
                     rawValue: rawValues.isEmpty ? .string(finalStep.text) : .array(rawValues),
                     warnings: finalStep.warnings,
                     responseMetadata: finalStep.responseMetadata
+                )
+                textResult.stoppedBy = stepResults?.stoppedBy ?? textStoppedBy(
+                    finishReason: finalStep.finishReason, calls: finalStep.toolCalls,
+                    results: finalStep.toolResults, approvals: finalStep.toolApprovalRequests,
+                    approvalResponses: finalStep.toolApprovalResponses
                 )
                 let optional = try await output.optionalResultFromTextResult(
                     textResult,

@@ -22,6 +22,7 @@ func withTelemetry<Output: Sendable>(
     providerUsage: (@Sendable (Output) -> [String: JSONValue]?)? = nil,
     wrapLanguageModelCall: Bool = false,
     logEmptyWarnings: Bool = true,
+    warningsToLog: (@Sendable (Output) -> [AIWarning])? = nil,
     stepError: (@Sendable (any Error) async -> Void)? = nil,
     isSteeringInterrupted: @Sendable () -> Bool = { false },
     operation: @escaping @Sendable () async throws -> Output
@@ -34,7 +35,7 @@ func withTelemetry<Output: Sendable>(
             if !isSteeringInterrupted() { await stepError?(error) }
             throw error
         }
-        let resultWarnings = warnings(result)
+        let resultWarnings = (warningsToLog ?? warnings)(result)
         if logEmptyWarnings || !resultWarnings.isEmpty {
             await AIWarningLogging.logWarnings(resultWarnings, providerID: providerID, modelID: modelID)
         }
@@ -101,7 +102,7 @@ func withTelemetry<Output: Sendable>(
         endEvent.providerUsage = providerUsage?(result)
         endEvent.requestURL = requestOrigin((result as? any AILanguageRequestMetadataProviding)?.telemetryRequestMetadata.url)
         await dispatcher.record(endEvent)
-        let resultWarnings = warnings(result)
+        let resultWarnings = (warningsToLog ?? warnings)(result)
         if logEmptyWarnings || !resultWarnings.isEmpty {
             await AIWarningLogging.logWarnings(resultWarnings, providerID: providerID, modelID: modelID)
         }

@@ -67,7 +67,9 @@ func streamTextWithTelemetryParts(
     reportsStepErrors: Bool = true,
     wrapLanguageModelCall: Bool = true,
     steeringAttempt: AISteeringModelAttempt? = nil,
-    modelCallTelemetry: Telemetry.Options? = nil
+    modelCallTelemetry: Telemetry.Options? = nil,
+    promptWarnings: [AIWarning] = [],
+    singleStepResult: AISteeringStepResults? = nil
 ) -> AsyncThrowingStream<StreamTextTelemetryPart, Error> {
     let dispatcher = TelemetryDispatcher(options: telemetry, redactor: redactor)
     let modelCallDispatcher = TelemetryDispatcher(options: wrapLanguageModelCall ? modelCallTelemetry ?? telemetry : nil, redactor: redactor)
@@ -99,6 +101,9 @@ func streamTextWithTelemetryParts(
                     )
                 }
                 let canRetryAfterStreamStart = (streamRetries ?? 0) > 0
+                if logWarnings, !promptWarnings.isEmpty {
+                    await AIWarningLogging.logWarnings(promptWarnings, providerID: nil, modelID: nil)
+                }
 
                 var errors: [String] = []
                 var delay = retryPolicy.initialDelayNanoseconds
@@ -116,6 +121,7 @@ func streamTextWithTelemetryParts(
                     var streamEndedWithoutOutput = false
                     var receivedSemanticOutput = false
                     var receivedTerminalPart = false
+                    var sentPromptWarnings = promptWarnings.isEmpty
                     do {
                         try steeringAttempt?.checkForInterrupt()
                         hasStartedStep = true
@@ -132,6 +138,9 @@ func streamTextWithTelemetryParts(
                             receivedPart = true
                             let outgoingPart: LanguageStreamPart
                             switch part {
+                            case let .streamStart(providerWarnings) where !sentPromptWarnings:
+                                sentPromptWarnings = true
+                                outgoingPart = .streamStart(warnings: promptWarnings + providerWarnings)
                             case let .requestMetadata(metadata):
                                 outgoingPart = .requestMetadata(sanitizedRequestMetadata(metadata))
                             case let .toolCall(call) where call.providerExecuted:
@@ -181,6 +190,13 @@ func streamTextWithTelemetryParts(
                                 isBufferingAttemptParts = false
                             }
 
+                            if !sentPromptWarnings && outgoingPart.startsPromptWarningStream {
+                                sentPromptWarnings = true
+                                let start = LanguageStreamPart.streamStart(warnings: promptWarnings)
+                                attemptStep.record(start)
+                                continuation.yield(.part(start))
+                                yieldedPart = true
+                            }
                             attemptStep.record(outgoingPart)
                             if canRetryAfterStreamStart, outgoingPart != .ping,
                                isBufferingAttemptParts || isStreamRetryBufferedPart(outgoingPart) {
@@ -255,6 +271,9 @@ func streamTextWithTelemetryParts(
                             continuation.yield(.part(terminal))
                             yieldedPart = true
                         }
+                        singleStepResult?.append(step.toolStep(
+                            index: 0, toolResults: [], approvalRequests: [], approvalResponses: []
+                        ))
                         let result = TextGenerationResult(
                             text: step.text,
                             reasoning: step.reasoning,
@@ -288,7 +307,10 @@ func streamTextWithTelemetryParts(
                                 requestURL: result.requestMetadata.url
                             ))
                             if logWarnings {
-                                await AIWarningLogging.logWarnings(result.warnings, providerID: providerID, modelID: modelID)
+                                let providerWarnings = Array(result.warnings.dropFirst(promptWarnings.count))
+                                if promptWarnings.isEmpty || !providerWarnings.isEmpty {
+                                    await AIWarningLogging.logWarnings(providerWarnings, providerID: providerID, modelID: modelID)
+                                }
                             }
                         }
                         continuation.finish()
@@ -484,6 +506,13 @@ private func isStreamRetrySemanticOutput(_ part: LanguageStreamPart) -> Bool {
 }
 
 private extension LanguageStreamPart {
+    var startsPromptWarningStream: Bool {
+        switch self {
+        case .ping, .raw, .requestMetadata, .responseMetadata, .metadata: return false
+        default: return true
+        }
+    }
+
     var closesSteeringInterruptWindow: Bool {
         switch self {
         case .toolInputStart, .toolInputStartText, .toolCallDelta:

@@ -4,7 +4,7 @@ import SwiftAITransport
 import SwiftAIProviderUtilities
 
 
-private let aiDecisionUserAgent = "ai/7.0.179"
+private let aiDecisionUserAgent = "ai/7.0.184"
 
 extension AI {
     /// Decides answers using a direct Decision Model V4 instance.
@@ -99,7 +99,7 @@ extension AI {
         }
 
         let retryPolicy = try prepareRetries(maxRetries: maxRetries)
-        let dispatcher = TelemetryDispatcher(options: telemetry)
+        let dispatcher = TelemetryDispatcher(options: telemetry, redactor: (model as? any AITelemetryRedactingModel)?.telemetryRedactor)
         let callID = UUID().uuidString
         let started = DispatchTime.now().uptimeNanoseconds
         let filteredRuntimeContext = filterDecisionRuntimeContext(
