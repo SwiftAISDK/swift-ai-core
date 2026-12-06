@@ -3,13 +3,13 @@
   "packages": [
     {
       "name": "ai",
-      "reviewedVersion": "7.0.184",
+      "reviewedVersion": "7.1.1",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-11-29 delta: Docs/Archive/WeeklyUpstreamAudit20261129.json",
+      "evidence": "Docs/CoreV6Parity.md; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-IiRPrPtvbc6xhkDCsj3xsTXrCvQWYZdHs+KXKQmvAMcQ/x62qFVD2lQE9EkZkUPxhWTzf1n70B2SUPS9qHR6lA==",
-      "sourceRef": "npm:ai@7.0.184",
-      "testRef": "71aa4dd03a840c9a98bc7426402a96fb9fe147c2",
+      "archiveIntegrity": "sha512-P9LEBIcPs7X8ZQLoEP2wVdOP+l3tjEVn89B91W2R3XSdSpKOXhT/+Ofe+mDOIcA/D4m8aABbmDuIOqiBtBepOA==",
+      "sourceRef": "npm:ai@7.1.1",
+      "testRef": "768cd3ac4d4940cfe989a32d48dd3701d2ab835e",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionMockModelV4",
@@ -54,17 +54,17 @@
         "VideoModelV3",
         "VideoModelV4"
       ],
-      "contractReview": "2026-11-29 examined published source, wire and declaration changes against the exact release test files. See Docs/Archive/WeeklyUpstreamAudit20261129.json for translated cases, unchanged coverage and limits."
+      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
     },
     {
       "name": "@ai-sdk/provider",
-      "reviewedVersion": "4.0.39",
+      "reviewedVersion": "4.0.40",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-11-01 delta: Docs/Archive/WeeklyUpstreamAudit20261101.json; 2026-11-08 delta: Docs/Archive/WeeklyUpstreamAudit20261108.json; 2026-11-14 delta: Docs/Archive/WeeklyUpstreamAudit20261114.json; 2026-11-22 delta: Docs/Archive/WeeklyUpstreamAudit20261122.json",
+      "evidence": "Docs/CoreV6Parity.md; 2026-11-01 delta: Docs/Archive/WeeklyUpstreamAudit20261101.json; 2026-11-08 delta: Docs/Archive/WeeklyUpstreamAudit20261108.json; 2026-11-14 delta: Docs/Archive/WeeklyUpstreamAudit20261114.json; 2026-11-22 delta: Docs/Archive/WeeklyUpstreamAudit20261122.json; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-jRvAhvW23+TeMGVCME2WGejP/TjzyDg7TplUep3t8HcEYnC2/8zqhCy9RRrjjVs1ljcygABZ8pQ21MbCRdF01w==",
-      "sourceRef": "npm:@ai-sdk/provider@4.0.39",
-      "testRef": "f35668be8bd5fffafb1461f34c5d4b1ca9a43beb",
+      "archiveIntegrity": "sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==",
+      "sourceRef": "npm:@ai-sdk/provider@4.0.40",
+      "testRef": "2052b77ab22e6a6f86389752557e260db939d152",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionModelV4",
@@ -89,17 +89,17 @@
         "VideoModelV3",
         "VideoModelV4"
       ],
-      "contractReview": "2026-11-22: reviewed the published source and declarations and the matching-release test diffs. Native evidence and explicitly retained coverage gaps are in Docs/Archive/WeeklyUpstreamAudit20261122.json."
+      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
     },
     {
       "name": "@ai-sdk/provider-utils",
-      "reviewedVersion": "5.0.85",
+      "reviewedVersion": "5.0.88",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-11-29 delta: Docs/Archive/WeeklyUpstreamAudit20261129.json",
+      "evidence": "Docs/CoreV6Parity.md; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-kpqFmdbhtslrRKbEvX/FuazM/4ZWGweHRczGsz+NTk3lXfqfjLBRrEdyOn+kZV5Lr6RTkfZqH0C5ny/CTFwq+Q==",
-      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.85",
-      "testRef": "0411a13df36b20bf6c67c82c1056e99d0e48257b",
+      "archiveIntegrity": "sha512-uo+8dBXdAMFSszHEKz29N3iY8WtK5fQQytcw4DDXPAfxq8vCfmVfq7bOJiAJpRCfBTihQKWVQd2Pc/2UTuctEg==",
+      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.88",
+      "testRef": "e09573d2b8cf418dc03fe5f2a70ee4278ab2a864",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionModelV4",
@@ -108,7 +108,7 @@
         "StreamingSpeechModelV4",
         "TranscriptionModelV4"
       ],
-      "contractReview": "2026-11-29 examined published source, wire and declaration changes against the exact release test files. See Docs/Archive/WeeklyUpstreamAudit20261129.json for translated cases, unchanged coverage and limits."
+      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
     }
   ]
 }

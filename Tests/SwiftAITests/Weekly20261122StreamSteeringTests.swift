@@ -91,6 +91,41 @@ struct Weekly20261122StreamSteeringTests {
         #expect(await steeringTestOutcomes(state) == [delivered("retry", steeringCorrection)])
     }
 
+    @Test func interruptReplacesTheStepBeforeTheRetryDelayExpires() async throws {
+        let steering = AI.experimentalCreateSteering()
+        let state = SteeringTestTrace()
+        let model = SteeringFixtureModel(stream: { request, stream in
+            if await state.begin(request) == 1 {
+                stream.yield(.streamStart(warnings: []))
+                stream.yield(.providerError(.init(message: "overloaded", statusCode: 503)))
+            } else {
+                for part in steeringTextParts() { stream.yield(part) }
+            }
+        })
+        let collecting = Task {
+            try await runSteeringFixture(model, streaming: true, steering: steering, streamRetries: 1,
+                                         retryPolicy: .default, trace: state)
+        }
+        defer { collecting.cancel() }
+        for _ in 0..<200 {
+            if await state.requests.count > 0 { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await state.requests.count == 1)
+        await state.track(steering.steer(steeringCorrection, id: "retry", interrupt: true))
+        for _ in 0..<100 {
+            if await state.requests.count > 1 { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(await state.requests.count == 2)
+        let result = try await collecting.value
+        #expect(await state.requests.last?.messages.last == .user(steeringCorrection))
+        #expect(result.streamParts.allSatisfy { if case .error = $0 { false } else { true } })
+        #expect(result.text == steeringAnswer)
+        #expect(await steeringTestOutcomes(state) == [delivered("retry", steeringCorrection)])
+    }
+
     @Test(arguments: [false, true])
     func visibleTextAndToolInputStartCloseTheInterruptWindow(_ toolInput: Bool) async throws {
         let steering = AI.experimentalCreateSteering(), state = SteeringTestTrace()

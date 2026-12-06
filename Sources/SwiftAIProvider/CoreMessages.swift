@@ -8,6 +8,7 @@ public enum ModelCapability: String, Hashable, Codable, CaseIterable, Sendable {
     case image
     case transcription
     case speech
+    case speechTranslation
     case audioGeneration
     case audioTransformation
     case dubbing

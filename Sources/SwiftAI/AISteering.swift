@@ -293,9 +293,30 @@ public func isCausedByAbort(_ error: any Error) -> Bool {
 
 public struct AIGenerationErrorEvent: Sendable {
     public var error: any Error
-    public init(error: any Error) { self.error = error }
+    private let retryRequest: AIGenerationRetryRequest?
+
+    public init(error: any Error) {
+        self.error = error
+        retryRequest = nil
+    }
+
+    init(error: any Error, retryRequest: AIGenerationRetryRequest) {
+        self.error = error
+        self.retryRequest = retryRequest
+    }
+
+    /// Requests one extra attempt after an in-band streaming error.
+    /// Call from the onError callback before it returns.
+    public func requestRetry() { retryRequest?.request() }
 }
 public typealias AIGenerationOnError = @Sendable (AIGenerationErrorEvent) async throws -> Void
+
+final class AIGenerationRetryRequest: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requested = false
+    func request() { lock.withLock { requested = true } }
+    var isRequested: Bool { lock.withLock { requested } }
+}
 
 public struct AIStreamTextAbortEvent: Sendable {
     public var steps: [AIToolStep]

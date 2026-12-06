@@ -25,7 +25,7 @@ public enum AIProviderRegistryError: Error, Equatable, CustomStringConvertible, 
     }
 }
 
-public final class AIProviderRegistry: AIProvider, AIEvaluationProvider, AIDecisionProvider, AIExtractionProvider, @unchecked Sendable {
+public final class AIProviderRegistry: AIProvider, AIEvaluationProvider, AIDecisionProvider, AIExtractionProvider, AISpeechTranslationProvider, @unchecked Sendable {
     public let providerID: String
     public let supportedCapabilities: Set<ModelCapability>
 
@@ -82,6 +82,14 @@ public final class AIProviderRegistry: AIProvider, AIEvaluationProvider, AIDecis
     public func speechModel(_ modelID: String) throws -> any SpeechModel {
         let (providerID, routedModelID) = try split(modelID, modelType: "speechModel")
         return try provider(providerID, modelType: "speechModel").speechModel(routedModelID)
+    }
+
+    public func speechTranslationModel(_ modelID: String) throws -> any SpeechTranslationModel {
+        let (providerID, routedModelID) = try split(modelID, modelType: "speechTranslationModel")
+        guard let translation = try provider(providerID, modelType: "speechTranslationModel") as? any AISpeechTranslationProvider else {
+            throw AIError.unsupportedModel(provider: providerID, capability: .speechTranslation, modelID: routedModelID)
+        }
+        return try translation.speechTranslationModel(routedModelID)
     }
 
     public func videoModel(_ modelID: String) throws -> any VideoModel {

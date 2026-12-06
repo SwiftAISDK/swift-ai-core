@@ -22,7 +22,7 @@ func streamTextWithTelemetry(
     abortSignal: AIAbortSignal? = nil,
     logWarnings: Bool = true,
     onStepError: (@Sendable (any Error) async -> Void)? = nil,
-    onError: (@Sendable (any Error) async -> Void)? = nil,
+    onError: AIGenerationOnError? = nil,
     onAbort: (@Sendable ((any Error)?) async -> Void)? = nil,
     reportsStepErrors: Bool = true,
     wrapLanguageModelCall: Bool = true
@@ -62,7 +62,7 @@ func streamTextWithTelemetryParts(
     abortSignal: AIAbortSignal? = nil,
     logWarnings: Bool = true,
     onStepError: (@Sendable (any Error) async -> Void)? = nil,
-    onError: (@Sendable (any Error) async -> Void)? = nil,
+    onError: AIGenerationOnError? = nil,
     onAbort: (@Sendable ((any Error)?) async -> Void)? = nil,
     reportsStepErrors: Bool = true,
     wrapLanguageModelCall: Bool = true,
@@ -100,14 +100,18 @@ func streamTextWithTelemetryParts(
                         message: "streamRetries must be greater than or equal to zero."
                     )
                 }
-                let canRetryAfterStreamStart = (streamRetries ?? 0) > 0
+                let automaticStreamRetries = streamRetries ?? 0
+                let canRetryAfterStreamStart = automaticStreamRetries > 0
                 if logWarnings, !promptWarnings.isEmpty {
                     await AIWarningLogging.logWarnings(promptWarnings, providerID: nil, modelID: nil)
                 }
 
                 var errors: [String] = []
                 var delay = retryPolicy.initialDelayNanoseconds
+                var streamBackoff = retryPolicy.initialDelayNanoseconds
                 var streamRetryCount = 0
+                var automaticRetryCount = 0
+                var callbackRetried = false
                 while true {
                     var yieldedPart = false
                     var receivedPart = false
@@ -117,7 +121,7 @@ func streamTextWithTelemetryParts(
                     var openTextPartIDs: Set<String> = []
                     var openReasoningPartIDs: Set<String> = []
                     var providerExecutedToolCallIDs: Set<String> = []
-                    var retryFailure: Error?
+                    var retryFailure: AIStreamProviderError?
                     var streamEndedWithoutOutput = false
                     var receivedSemanticOutput = false
                     var receivedTerminalPart = false
@@ -159,12 +163,19 @@ func streamTextWithTelemetryParts(
                             receivedSemanticOutput = receivedSemanticOutput || isStreamRetrySemanticOutput(outgoingPart)
                             receivedTerminalPart = receivedTerminalPart || outgoingPart.isStreamRetryTerminalPart
 
-                            if let providerError = outgoingPart.streamProviderError,
-                               providerError.isRetryable,
-                               let streamRetries,
-                               streamRetryCount < streamRetries {
-                                retryFailure = providerError
-                                break
+                            if let providerError = outgoingPart.streamProviderError {
+                                let retryRequest = AIGenerationRetryRequest()
+                                try? await onError?(AIGenerationErrorEvent(error: providerError, retryRequest: retryRequest))
+                                if providerError.isRetryable, automaticRetryCount < automaticStreamRetries {
+                                    automaticRetryCount += 1
+                                    retryFailure = providerError
+                                    break
+                                }
+                                if retryRequest.isRequested, !callbackRetried {
+                                    callbackRetried = true
+                                    retryFailure = providerError
+                                    break
+                                }
                             }
 
                             if let steeringAttempt, outgoingPart.closesSteeringInterruptWindow {
@@ -172,9 +183,6 @@ func streamTextWithTelemetryParts(
                                 try steeringAttempt.checkForInterrupt()
                             }
 
-                            if let providerError = outgoingPart.streamProviderError {
-                                await onError?(providerError)
-                            }
                             if outgoingPart.streamProviderError != nil,
                                !bufferedAttemptParts.isEmpty {
                                 for bufferedPart in bufferedAttemptParts {
@@ -215,6 +223,9 @@ func streamTextWithTelemetryParts(
 
                         if let retryFailure {
                             streamRetryCount += 1
+                            let headers = retryFailure.responseHeaders ?? attemptStep.responseMetadata.headers
+                            let sleepDelay = retryHeaderDelayNanoseconds(from: headers, exponentialBackoffDelay: streamBackoff) ?? streamBackoff
+                            streamBackoff = nextDelay(current: streamBackoff, policy: retryPolicy)
                             for id in openTextPartIDs.sorted() {
                                 continuation.yield(.part(.textEnd(id: id)))
                             }
@@ -231,12 +242,14 @@ func streamTextWithTelemetryParts(
                                 modelID: modelID,
                                 options: telemetry,
                                 attempt: streamRetryCount,
-                                maxRetries: streamRetries ?? 0,
-                                delayNanoseconds: 0,
+                                maxRetries: automaticStreamRetries + (callbackRetried ? 1 : 0),
+                                delayNanoseconds: sleepDelay,
                                 durationNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
                                 errorDescription: String(describing: retryFailure)
                             ))
                             continuation.yield(.retryAttemptBoundary)
+                            try await sleep(nanoseconds: sleepDelay, abortSignal: steeringAttempt?.signal ?? abortSignal)
+                            try steeringAttempt?.checkForInterrupt()
                             continue
                         }
 
@@ -396,7 +409,7 @@ func streamTextWithTelemetryParts(
                         if operationID == "ai.streamText" && reportsStepErrors && hasStartedStep {
                             await dispatcher.record(telemetryEvent(kind: .stepError, callID: callID, operationID: operationID + ".step", providerID: providerID, modelID: modelID, options: telemetry, input: ["stepNumber": .number(Double(AITelemetryStepContext.stepNumber))], errorDescription: String(describing: error)))
                         }
-                        await onError?(error)
+                        try? await onError?(AIGenerationErrorEvent(error: error))
                         await dispatcher.record(telemetryEvent(
                             kind: .error,
                             callID: callID,

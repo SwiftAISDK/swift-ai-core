@@ -134,6 +134,7 @@ func runSteeringFixture(
     stopWhen: [AIStopCondition] = [],
     prepare: AIPrepareStep? = nil,
     streamRetries: Int? = nil,
+    retryPolicy: AIRetryPolicy = .none,
     timeout: AIStreamTimeoutConfiguration? = nil,
     telemetry: Telemetry.Options? = nil,
     trace: SteeringTestTrace? = nil,
@@ -145,7 +146,7 @@ func runSteeringFixture(
             AI.streamText(
                 model: model, request: request, executableTools: tools, maxSteps: maxSteps,
                 stopWhen: stopWhen, prepareStep: prepare, timeout: timeout,
-                retryPolicy: .none, streamRetries: streamRetries, telemetry: telemetry,
+                retryPolicy: retryPolicy, streamRetries: streamRetries, telemetry: telemetry,
                 experimentalSteering: steering,
                 onStepError: { await trace?.stepError($0) },
                 onError: { await trace?.error($0) },

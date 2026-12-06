@@ -532,6 +532,10 @@ func retryDelayNanoseconds(from error: Error, exponentialBackoffDelay: UInt64, n
 
 func retryHeaderDelayNanoseconds(from error: Error, exponentialBackoffDelay: UInt64, now: Date = Date()) -> UInt64? {
     guard let headers = httpHeaders(from: error) else { return nil }
+    return retryHeaderDelayNanoseconds(from: headers, exponentialBackoffDelay: exponentialBackoffDelay, now: now)
+}
+
+func retryHeaderDelayNanoseconds(from headers: [String: String], exponentialBackoffDelay: UInt64, now: Date = Date()) -> UInt64? {
     var delayNanoseconds: UInt64?
 
     // Upstream lets any numeric `retry-after-ms` value win over `retry-after`,

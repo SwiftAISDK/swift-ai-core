@@ -68,7 +68,7 @@ extension AI {
             let prepared = try await prepareDecisionState(state, abortSignal: abortSignal, download: download)
             let options = AIExtractionModelV4CallOptions(state: prepared, fields: fields, referenceDate: referenceDate,
                 maxOutputTokens: maxOutputTokens, reasoning: reasoning, abortSignal: abortSignal,
-                headers: withUserAgentSuffix(headers, "ai/7.0.184"), providerOptions: providerOptions)
+                headers: withUserAgentSuffix(headers, "ai/7.1.1"), providerOptions: providerOptions)
             let modelInput = input.map { _ in extractionTelemetryInput(state: .parts(prepared), fields: fields, referenceDate: referenceDate) }
             let modelStarted = DispatchTime.now().uptimeNanoseconds
             await dispatcher.record(telemetryEvent(kind: .modelCallStart, callID: callID, operationID: "ai.extract.doExtract",

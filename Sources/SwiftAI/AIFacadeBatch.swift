@@ -4,7 +4,7 @@ import SwiftAITransport
 import SwiftAIProviderUtilities
 
 
-private let aiBatchUserAgent = "ai/7.0.184"
+private let aiBatchUserAgent = "ai/7.1.1"
 
 extension AI {
     /// Starts a provider-owned Batch V4 operation. Unlike the legacy text-only

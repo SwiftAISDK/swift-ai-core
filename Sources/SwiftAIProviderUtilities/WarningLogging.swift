@@ -2,6 +2,24 @@ import Foundation
 import SwiftAIProvider
 import SwiftAITransport
 
+/// Renders caller-supplied control characters visibly when a warning includes a value.
+public func escapeWarningValue(_ value: String, useNamedEscapes: Bool = false) -> String {
+    var result = ""
+    for scalar in value.unicodeScalars {
+        switch scalar.properties.generalCategory {
+        case .control, .lineSeparator, .paragraphSeparator:
+            switch (useNamedEscapes, scalar.value) {
+            case (true, 9): result += #"\t"#
+            case (true, 10): result += #"\n"#
+            case (true, 13): result += #"\r"#
+            default: result += String(format: #"\u%04x"#, scalar.value)
+            }
+        default:
+            result.unicodeScalars.append(scalar)
+        }
+    }
+    return result
+}
 
 public struct AIWarningLogEvent: Equatable, Sendable {
     public var warnings: [AIWarning]

@@ -292,6 +292,18 @@ public struct AIStreamingTranscriptionError:
     }
 }
 
+public struct AINoTranscriptGeneratedError: Error, Sendable, CustomStringConvertible {
+    public let responses: [AIResponseMetadata]
+    public let cause: (any Error)?
+
+    public init(responses: [AIResponseMetadata], cause: (any Error)? = nil) {
+        self.responses = responses
+        self.cause = cause
+    }
+
+    public var description: String { "No transcript generated." }
+}
+
 public struct StreamingTranscriptionResult: Sendable {
     public var stream: AsyncThrowingStream<StreamingTranscriptionPart, Error>
     public var requestMetadata: AIRequestMetadata
@@ -315,6 +327,31 @@ public struct StreamingTranscriptionResult: Sendable {
     /// transport. The output stream then terminates without a finish event.
     public func cancel() {
         cancelOperation()
+    }
+
+    /// Consumes the stream and returns its final transcript. Use either this
+    /// method or iteration over the stream.
+    public func finalTranscript() async throws -> StreamingTranscriptionFinish {
+        var response = responseMetadata
+        var cause: AIStreamingTranscriptionError?
+        var final: StreamingTranscriptionFinish?
+        for try await part in stream {
+            switch part {
+            case let .responseMetadata(update):
+                response.timestamp = update.timestamp ?? response.timestamp
+                response.modelID = update.modelID ?? response.modelID
+                response.headers.merge(update.headers) { _, latest in latest }
+                response.body = update.body ?? response.body
+            case let .error(message, rawValue):
+                cause = AIStreamingTranscriptionError(provider: "transcription", message: message, rawValue: rawValue)
+            case let .finish(finish): final = finish
+            default: break
+            }
+        }
+        guard let final, !final.text.isEmpty else {
+            throw AINoTranscriptGeneratedError(responses: [response], cause: cause)
+        }
+        return final
     }
 }
 

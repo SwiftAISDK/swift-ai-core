@@ -387,20 +387,23 @@ public final class AIRealtimeSession:
                     nanoseconds: Self.gracefulCloseTimeoutNanoseconds
                 )
                 guard !Task.isCancelled else { return }
-                self?.complete(with: metadata, closeTransport: true)
+                await self?.complete(with: metadata, closeTransport: true)
             }
             _ = try? await finalizationGate.wait()
             timeout.cancel()
             return
         }
-        guard beginCompletion() else { return }
+        guard beginCompletion() else {
+            _ = try? await finalizationGate.wait()
+            return
+        }
         await sendQueue.close()
         await readyGate.fail(AIRealtimeSessionError.closed)
-        await finalizationGate.succeed()
-        continuation.yield(.closed(metadata))
-        continuation.finish()
         let reasonData = reason.map { Data($0.utf8) }
         await connection.close(code: code, reason: reasonData)
+        continuation.yield(.closed(metadata))
+        continuation.finish()
+        await finalizationGate.succeed()
         cleanupAfterCompletion(cancelEventTask: true)
     }
 
@@ -451,14 +454,13 @@ public final class AIRealtimeSession:
                         continuation.yield(.server(normalized))
                         if case .sessionClosed = normalized {
                             markFinalizationConfirmed()
-                            await finalizationGate.succeed()
                             receivedSessionClosed = true
                         }
                     }
                     if receivedSessionClosed {
                         let metadata = closeMetadata
                             ?? AIDuplexWebSocketCloseMetadata.normalClosure
-                        complete(with: metadata, closeTransport: true)
+                        await complete(with: metadata, closeTransport: true)
                         return
                     }
 
@@ -471,7 +473,7 @@ public final class AIRealtimeSession:
                             closeTransport: false
                         )
                     } else {
-                        complete(with: metadata)
+                        await complete(with: metadata)
                     }
                     return
                 }
@@ -488,7 +490,7 @@ public final class AIRealtimeSession:
                             closeTransport: false
                         )
                     } else {
-                        complete(with: .normalClosure)
+                        await complete(with: .normalClosure)
                     }
                 } else {
                     fail(
@@ -571,21 +573,19 @@ public final class AIRealtimeSession:
     private func complete(
         with metadata: AIDuplexWebSocketCloseMetadata,
         closeTransport: Bool = false
-    ) {
+    ) async {
         guard beginCompletion() else { return }
-        Task {
-            await sendQueue.close()
-            await readyGate.fail(AIRealtimeSessionError.closed)
-            await finalizationGate.succeed()
-            if closeTransport {
-                await connection.close(
-                    code: metadata.code,
-                    reason: metadata.reason.map { Data($0.utf8) }
-                )
-            }
+        await sendQueue.close()
+        await readyGate.fail(AIRealtimeSessionError.closed)
+        if closeTransport {
+            await connection.close(
+                code: metadata.code,
+                reason: metadata.reason.map { Data($0.utf8) }
+            )
         }
         continuation.yield(.closed(metadata))
         continuation.finish()
+        await finalizationGate.succeed()
         cleanupAfterCompletion(cancelEventTask: false)
     }
 

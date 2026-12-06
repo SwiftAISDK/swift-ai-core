@@ -11,6 +11,7 @@ public struct AIStreamProviderError: Error, Equatable, Sendable, CustomStringCon
     public var code: JSONValue?
     public var statusCode: Int?
     public var isRetryable: Bool
+    public var responseHeaders: [String: String]? = nil
     /// Original provider payload.
     public var data: JSONValue?
 
@@ -49,6 +50,7 @@ public extension LanguageStreamPart {
         if let type = error.type { value["type"] = .string(type) }
         if let code = error.code { value["code"] = code }
         if let statusCode = error.statusCode { value["statusCode"] = .number(Double(statusCode)) }
+        if let headers = error.responseHeaders { value["responseHeaders"] = .object(headers.mapValues(JSONValue.string)) }
         if let data = error.data { value["data"] = data }
         return .error(message: error.message, rawValue: .object(value))
     }
@@ -91,7 +93,7 @@ func normalizeStreamProviderError(
         ? outer?["data"]
         : rawValue
 
-    return AIStreamProviderError(
+    var error = AIStreamProviderError(
         message: message,
         type: type,
         code: code,
@@ -99,6 +101,8 @@ func normalizeStreamProviderError(
         isRetryable: isRetryable,
         data: data
     )
+    error.responseHeaders = (details?["responseHeaders"] ?? outer?["responseHeaders"])?.objectValue?.compactMapValues(\.stringValue)
+    return error
 }
 
 private func streamProviderErrorCode(_ value: JSONValue?) -> JSONValue? {

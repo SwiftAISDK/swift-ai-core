@@ -66,6 +66,9 @@ public extension AIAgent {
 
 
 public struct AIToolLoopAgent: AIAgent {
+    /// Returns the current configuration as a value snapshot of this agent.
+    public var settings: Self { self }
+
     public var id: String?
     public var model: any LanguageModel
     public var instructions: String?

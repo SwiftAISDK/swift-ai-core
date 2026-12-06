@@ -59,7 +59,7 @@ import Testing
         #expect(events.map(\.operationID) == ["ai.extract", "ai.extract.doExtract", "ai.extract.doExtract", "ai.extract"])
         #expect(Set(events.map(\.callID)).count == 1)
         #expect(events.allSatisfy {
-            $0.providerID == "mock-provider" && $0.modelID == "mock-model-id" && $0.aiVersion == "7.0.184" &&
+            $0.providerID == "mock-provider" && $0.modelID == "mock-model-id" && $0.aiVersion == "7.1.1" &&
                 $0.functionID == "extract-test" && $0.input == nil && $0.runtimeContext.isEmpty
         })
         #expect(events.first?.maxRetries == 2)
@@ -206,7 +206,7 @@ import Testing
         }
         let events = await recorder.events
         #expect(events.map(\.kind) == [.start, .modelCallStart, .error])
-        #expect(events.last?.aiVersion == "7.0.184")
+        #expect(events.last?.aiVersion == "7.1.1")
         #expect(events.last?.callID == events.first?.callID)
         #expect(await recorder.ended == nil)
     }

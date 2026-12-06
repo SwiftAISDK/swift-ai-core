@@ -39,7 +39,7 @@ extension AI {
                 abortSignal: request.abortSignal,
                 logWarnings: logWarnings,
                 onStepError: nil,
-                onError: { error in try? await onError?(AIGenerationErrorEvent(error: error)) },
+                onError: onError,
                 onAbort: { error in try? await onAbort?(AIStreamTextAbortEvent(steps: [], reason: request.abortSignal?.reason ?? error.map { String(describing: $0) })) },
                 reportsStepErrors: false
             )
@@ -63,7 +63,7 @@ extension AI {
                 abortSignal: preparedRequest.abortSignal,
                 logWarnings: logWarnings,
                 onStepError: nil,
-                onError: { error in try? await onError?(AIGenerationErrorEvent(error: error)) },
+                onError: onError,
                 onAbort: { error in try? await onAbort?(AIStreamTextAbortEvent(steps: [], reason: request.abortSignal?.reason ?? error.map { String(describing: $0) })) },
                 reportsStepErrors: false
             )
@@ -82,7 +82,7 @@ extension AI {
                 abortSignal: preparedRequest.abortSignal,
                 logWarnings: logWarnings,
                 onStepError: nil,
-                onError: { error in try? await onError?(AIGenerationErrorEvent(error: error)) },
+                onError: onError,
                 onAbort: { error in try? await onAbort?(AIStreamTextAbortEvent(steps: [], reason: request.abortSignal?.reason ?? error.map { String(describing: $0) })) },
                 reportsStepErrors: false
             )
@@ -173,7 +173,7 @@ extension AI {
                 onStepError: { error in
                     try? await onStepError?(AIGenerateTextStepErrorEvent(stepNumber: stepNumber, providerID: model.providerID, modelID: model.modelID, request: request, error: error))
                 },
-                onError: { error in try? await onError?(AIGenerationErrorEvent(error: error)) },
+                onError: onError,
                 onAbort: { error in try? await onAbort?(AIStreamTextAbortEvent(steps: [], reason: request.abortSignal?.reason ?? error.map { String(describing: $0) })) },
                 reportsStepErrors: reportsStepErrors,
                 steeringAttempt: steeringAttempt,
@@ -747,7 +747,7 @@ extension AI {
             redactor: model.telemetryRedactor,
             abortSignal: operationRequest.abortSignal,
             logWarnings: false,
-            onError: { error in try? await onError?(AIGenerationErrorEvent(error: error)) },
+            onError: onError,
             onAbort: { error in try? await onAbort?(AIStreamTextAbortEvent(steps: stepResults.steps, reason: operationRequest.abortSignal?.reason ?? error.map { String(describing: $0) })) },
             reportsStepErrors: false,
             wrapLanguageModelCall: experimentalSteering == nil
@@ -992,7 +992,9 @@ extension AI {
             semanticTimeoutController?.signal
         )
         let operationRequest = requestWithTimeoutSignals
-        let outputStream = outputStreamWithRetries(streamRetries: streamRetries) {
+        let outputStream = outputStreamWithRetries(
+            streamRetries: streamRetries, retryPolicy: retryPolicy, abortSignal: operationRequest.abortSignal
+        ) {
             AIDeprecationLogging.$suppressObjectWarnings.withValue(true) {
                 output.streamFromRequest(
                     model,
@@ -1302,6 +1304,8 @@ extension AI {
 
 private func outputStreamWithRetries<FinalOutput: Sendable, PartialOutput: Sendable>(
     streamRetries: Int?,
+    retryPolicy: AIRetryPolicy,
+    abortSignal: AIAbortSignal?,
     makeStream: @escaping @Sendable () -> AsyncThrowingStream<AIOutputStreamPart<FinalOutput, PartialOutput>, Error>
 ) -> AsyncThrowingStream<AIOutputStreamPart<FinalOutput, PartialOutput>, Error> {
     guard let streamRetries, streamRetries > 0 else {
@@ -1311,10 +1315,12 @@ private func outputStreamWithRetries<FinalOutput: Sendable, PartialOutput: Senda
     return AsyncThrowingStream { continuation in
         let task = Task {
             var retryCount = 0
+            var backoff = retryPolicy.initialDelayNanoseconds
 
             do {
                 while true {
                     var receivedPart = false
+                    var responseHeaders: [String: String] = [:]
                     var bufferedFailureTail: [AIOutputStreamPart<FinalOutput, PartialOutput>] = []
                     var isBufferingFailureTail = false
 
@@ -1322,6 +1328,9 @@ private func outputStreamWithRetries<FinalOutput: Sendable, PartialOutput: Senda
                         for try await part in makeStream() {
                             try Task.checkCancellation()
                             receivedPart = true
+                            if case let .raw(.responseMetadata(metadata)) = part {
+                                responseHeaders = metadata.headers
+                            }
                             if retryCount < streamRetries,
                                isBufferingFailureTail || part.isRetryableProviderStreamError {
                                 isBufferingFailureTail = true
@@ -1348,6 +1357,9 @@ private func outputStreamWithRetries<FinalOutput: Sendable, PartialOutput: Senda
                             throw error
                         }
                         retryCount += 1
+                        let delay = retryHeaderDelayNanoseconds(from: responseHeaders, exponentialBackoffDelay: backoff) ?? backoff
+                        try await sleep(nanoseconds: delay, abortSignal: abortSignal)
+                        backoff = nextDelay(current: backoff, policy: retryPolicy)
                     }
                 }
             } catch {

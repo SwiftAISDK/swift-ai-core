@@ -1,5 +1,23 @@
 import SwiftAI
 import SwiftAIProvider
+
+@Test func toolLoopAgentExposesSettingsAsAValue() {
+    let model = SteeringFixtureModel(stream: { _, _ in })
+    let weather = steeringWeatherTool { _ in ["city": "Paris"] }
+    let agent = AIToolLoopAgent(
+        id: "test-agent", model: model, instructions: "INSTRUCTIONS",
+        executableTools: [weather], requestOptions: AIChatRequestOptions(temperature: 0.5),
+        retryPolicy: .none
+    )
+    var snapshot = agent.settings
+    #expect(snapshot.id == "test-agent")
+    #expect(snapshot.model.modelID == model.modelID)
+    #expect(snapshot.instructions == "INSTRUCTIONS")
+    #expect(snapshot.executableTools.map(\.name) == [weather.name])
+    #expect(snapshot.requestOptions.temperature == 0.5)
+    snapshot.instructions = "updated"
+    #expect(agent.settings.instructions == "INSTRUCTIONS")
+}
 import Testing
 
 // ai@7.0.184, packages/ai/src/generate-text/stopped-by.{test,test-d}.ts.
