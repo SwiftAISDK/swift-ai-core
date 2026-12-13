@@ -141,7 +141,7 @@ func signToolApproval(
         for: Data(payload.utf8),
         using: SymmetricKey(data: secret)
     )
-    return toolApprovalBase64URL(Data(signature))
+    return canonicalBase64URL(Data(signature))
 }
 
 func verifyToolApprovalSignature(
@@ -170,7 +170,7 @@ func verifyToolApprovalSignature(
     toolName: String,
     input: JSONValue
 ) -> Bool {
-    guard let signatureBytes = toolApprovalBase64URLData(signature) else { return false }
+    guard let signatureBytes = canonicalBase64URLData(signature) else { return false }
     let key = SymmetricKey(data: secret)
     let payload = toolApprovalSigningPayload(
         approvalID: approvalID,
@@ -457,7 +457,7 @@ private func toolApprovalSigningPayload(
     toolName: String,
     input: JSONValue
 ) -> String {
-    let inputDigest = toolApprovalBase64URL(Data(SHA256.hash(data: Data(toolApprovalCanonicalJSON(input).utf8))))
+    let inputDigest = canonicalBase64URL(Data(SHA256.hash(data: Data(canonicalJSON(input).utf8))))
     let fields = [
         "ai-sdk-tool-approval-v1",
         approvalID,
@@ -465,7 +465,7 @@ private func toolApprovalSigningPayload(
         toolName,
         inputDigest
     ]
-    .map(toolApprovalJSONStringLiteral)
+    .map(canonicalJSONStringLiteral)
     .joined(separator: ",")
     return "[\(fields)]"
 }
@@ -476,112 +476,8 @@ private func legacyToolApprovalSigningPayload(
     toolName: String,
     input: JSONValue
 ) -> String {
-    let inputDigest = toolApprovalBase64URL(Data(SHA256.hash(data: Data(toolApprovalCanonicalJSON(input).utf8))))
+    let inputDigest = canonicalBase64URL(Data(SHA256.hash(data: Data(canonicalJSON(input).utf8))))
     return "\(approvalID)\n\(toolCallID)\n\(toolName)\n\(inputDigest)"
-}
-
-private func toolApprovalCanonicalJSON(_ value: JSONValue) -> String {
-    switch value {
-    case let .string(string):
-        return toolApprovalJSONStringLiteral(string)
-    case let .number(number):
-        return toolApprovalJSONNumber(number)
-    case let .bool(bool):
-        return bool ? "true" : "false"
-    case let .array(array):
-        return "[\(array.map(toolApprovalCanonicalJSON).joined(separator: ","))]"
-    case let .object(object):
-        let entries = object.keys.sorted {
-            $0.utf16.lexicographicallyPrecedes($1.utf16)
-        }.map { key in
-            "\(toolApprovalJSONStringLiteral(key)):\(toolApprovalCanonicalJSON(object[key] ?? .null))"
-        }
-        return "{\(entries.joined(separator: ","))}"
-    case .null:
-        return "null"
-    }
-}
-
-private func toolApprovalJSONNumber(_ number: Double) -> String {
-    guard number.isFinite else {
-        return "null"
-    }
-    guard number != 0 else {
-        return "0"
-    }
-
-    let isNegative = number < 0
-    let components = String(abs(number)).split(
-        separator: "e",
-        maxSplits: 1,
-        omittingEmptySubsequences: false
-    )
-    let mantissa = components[0]
-    let exponent = components.count == 2 ? Int(components[1]) ?? 0 : 0
-    let decimalOffset = mantissa.firstIndex(of: ".").map {
-        mantissa.distance(from: mantissa.startIndex, to: $0)
-    } ?? mantissa.count
-
-    var digits = String(mantissa.filter { $0 != "." })
-    let leadingZeroCount = digits.prefix(while: { $0 == "0" }).count
-    digits.removeFirst(leadingZeroCount)
-    let decimalPosition = decimalOffset + exponent - leadingZeroCount
-
-    while digits.last == "0" {
-        digits.removeLast()
-    }
-    guard !digits.isEmpty else {
-        return "0"
-    }
-
-    let unsigned: String
-    // Match ECMAScript Number::toString, which JSON.stringify uses:
-    // fixed notation from 1e-6 through values below 1e21, scientific otherwise.
-    if decimalPosition > 0, decimalPosition <= 21 {
-        if decimalPosition >= digits.count {
-            unsigned = digits + String(repeating: "0", count: decimalPosition - digits.count)
-        } else {
-            let splitIndex = digits.index(digits.startIndex, offsetBy: decimalPosition)
-            unsigned = "\(digits[..<splitIndex]).\(digits[splitIndex...])"
-        }
-    } else if decimalPosition <= 0, decimalPosition > -6 {
-        unsigned = "0." + String(repeating: "0", count: -decimalPosition) + digits
-    } else {
-        let exponent = decimalPosition - 1
-        let significand: String
-        if digits.count == 1 {
-            significand = digits
-        } else {
-            significand = "\(digits.first!).\(digits.dropFirst())"
-        }
-        unsigned = "\(significand)e\(exponent >= 0 ? "+" : "")\(exponent)"
-    }
-
-    return isNegative ? "-\(unsigned)" : unsigned
-}
-
-private func toolApprovalJSONStringLiteral(_ value: String) -> String {
-    guard let data = try? JSONEncoder().encode(value),
-          let string = String(data: data, encoding: .utf8) else {
-        return "\"\(value)\""
-    }
-    return string.replacingOccurrences(of: "\\/", with: "/")
-}
-
-private func toolApprovalBase64URL(_ data: Data) -> String {
-    data.base64EncodedString()
-        .replacingOccurrences(of: "+", with: "-")
-        .replacingOccurrences(of: "/", with: "_")
-        .replacingOccurrences(of: "=", with: "")
-}
-
-private func toolApprovalBase64URLData(_ string: String) -> Data? {
-    var base64 = string
-        .replacingOccurrences(of: "-", with: "+")
-        .replacingOccurrences(of: "_", with: "/")
-    let padding = (4 - base64.count % 4) % 4
-    base64.append(String(repeating: "=", count: padding))
-    return Data(base64Encoded: base64)
 }
 
 private func orderedToolEntries(

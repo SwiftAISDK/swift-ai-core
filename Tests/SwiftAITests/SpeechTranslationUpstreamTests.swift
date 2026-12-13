@@ -21,7 +21,7 @@ import SwiftAIProvider
             #expect(observed.targetLanguage == "es")
             #expect(observed.sourceLanguage == "en")
             #expect(observed.includeRawChunks)
-            #expect(observed.headers["user-agent"] == "example ai/7.1.1")
+            #expect(observed.headers["user-agent"] == "example ai/7.1.5")
             #expect(observed.providerOptions == ["test": ["native": true]])
             return modelResult([
                 .streamStart(warnings: warnings),

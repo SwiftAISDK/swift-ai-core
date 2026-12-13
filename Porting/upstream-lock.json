@@ -3,13 +3,13 @@
   "packages": [
     {
       "name": "ai",
-      "reviewedVersion": "7.1.1",
+      "reviewedVersion": "7.1.5",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
+      "evidence": "Packages/swift-ai-core/Porting/upstream-tests-ai.json and Docs/Archive/WeeklyUpstreamAudit20261213.json",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-P9LEBIcPs7X8ZQLoEP2wVdOP+l3tjEVn89B91W2R3XSdSpKOXhT/+Ofe+mDOIcA/D4m8aABbmDuIOqiBtBepOA==",
-      "sourceRef": "npm:ai@7.1.1",
-      "testRef": "768cd3ac4d4940cfe989a32d48dd3701d2ab835e",
+      "archiveIntegrity": "sha512-6d/PNtC8xld2BgqLedvrjTfGuR3i8Blw3kWFdQzUb2cvYBgtujIqrE5qMG1uHdMZfLkUipUBHmGYdNLO4gKWyg==",
+      "sourceRef": "npm:ai@7.1.5",
+      "testRef": "2c6308e770ace7cbce9d83e953e123571b5119ba",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionMockModelV4",
@@ -54,7 +54,7 @@
         "VideoModelV3",
         "VideoModelV4"
       ],
-      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
+      "contractReview": "Port message summaries, exchange grouping and bounded selection, history validation, tool output rewriting and usage accumulation. Share the request retry budget across setup and retryable pre-output errors. Check OpenAI accepted SSE and custom provider lookup. Browser WebSocket chat envelope validation, Firefox Fetch reconnect and Node integrations are outside existing Swift adapters."
     },
     {
       "name": "@ai-sdk/provider",
@@ -93,13 +93,13 @@
     },
     {
       "name": "@ai-sdk/provider-utils",
-      "reviewedVersion": "5.0.88",
+      "reviewedVersion": "5.0.92",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
+      "evidence": "Packages/swift-ai-core/Porting/upstream-tests-provider-utils.json and Docs/Archive/WeeklyUpstreamAudit20261213.json",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-uo+8dBXdAMFSszHEKz29N3iY8WtK5fQQytcw4DDXPAfxq8vCfmVfq7bOJiAJpRCfBTihQKWVQd2Pc/2UTuctEg==",
-      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.88",
-      "testRef": "e09573d2b8cf418dc03fe5f2a70ee4278ab2a864",
+      "archiveIntegrity": "sha512-Eg94P7wF2/iaVn5hYcpbfCbvy+6PO9e7srTQS9+6sx/rXyzcP00iOrTz4inRjfsV5m+csThYt5jg6WR04GLY/g==",
+      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.92",
+      "testRef": "2c6308e770ace7cbce9d83e953e123571b5119ba",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionModelV4",
@@ -108,7 +108,7 @@
         "StreamingSpeechModelV4",
         "TranscriptionModelV4"
       ],
-      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
+      "contractReview": "Represent summary markers on native AIMessage and omit them from provider prompt conversion. Reviewed in-place header merging with the Swift dictionary precedence. The eight release test edits emit the same JavaScript. Verified native history, binary data, typed references and GET response behavior."
     }
   ]
 }

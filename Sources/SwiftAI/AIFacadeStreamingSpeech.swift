@@ -49,7 +49,7 @@ final class SpeechResultEngine: @unchecked Sendable {
         }
         var observed = request
         observed.abortSignal = controller.signal
-        observed.headers = withUserAgentSuffix(request.headers, "ai/7.1.1")
+        observed.headers = withUserAgentSuffix(request.headers, "ai/7.1.5")
         let callRequest = observed
         setup = Task { [weak self] in
             guard let self else { return }

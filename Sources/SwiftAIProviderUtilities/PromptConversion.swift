@@ -168,7 +168,11 @@ private func legacyToolResultWarning(_ item: JSONValue) -> AIWarning? {
 }
 
 func convertToLanguageModelPrompt(_ prompt: StandardizedPrompt) throws -> [AIMessage] {
-    let messages = (prompt.instructions ?? []) + prompt.messages.map(convertToLanguageModelMessage)
+    let messages = (prompt.instructions ?? []).map { message in
+        var message = message
+        message.summary = false
+        return message
+    } + prompt.messages.map(convertToLanguageModelMessage)
     var combinedMessages: [AIMessage] = []
 
     for message in messages {
@@ -200,10 +204,11 @@ func convertToLanguageModelPrompt(_ prompt: StandardizedPrompt) throws -> [AIMes
 
 func convertToLanguageModelMessage(_ message: AIMessage) -> AIMessage {
     var converted = message
+    converted.summary = false
 
     switch message.role {
     case .system:
-        return message
+        return converted
     case .user:
         converted.content = message.content.filter { part in
             if case let .text(text, providerMetadata) = part {

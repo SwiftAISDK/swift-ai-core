@@ -195,6 +195,20 @@ public struct SpeechResult: Sendable {
     public var usage: [String: JSONValue]? = nil
     public var audio: Data
     public var contentType: String?
+
+    /// Infers the audio file format from the media type.
+    public var format: String {
+        get throws {
+            let mediaType = contentType ?? ""
+            let tokens = mediaType.split(separator: "/", omittingEmptySubsequences: false)
+            guard tokens.count == 2, mediaType != "audio/mpeg" else { return "mp3" }
+            let format = String(tokens[1])
+            guard !format.isEmpty else {
+                throw AIError.invalidResponse(provider: "speech", message: "Could not determine audio format from media type: \(mediaType)")
+            }
+            return format
+        }
+    }
     public var warnings: [AIWarning]
     public var providerMetadata: [String: JSONValue]
     public var requestMetadata: AIRequestMetadata

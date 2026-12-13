@@ -13,7 +13,7 @@ extension AI {
             connect: { signal in
                 var observed = request
                 observed.abortSignal = signal
-                observed.headers = withUserAgentSuffix(request.headers, "ai/7.1.1")
+                observed.headers = withUserAgentSuffix(request.headers, "ai/7.1.5")
                 let result = try await model.stream(observed)
                 return MediaStreamSource(stream: result.stream, responseMetadata: result.responseMetadata, cancel: result.cancel)
             },

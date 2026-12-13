@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.9.0
+## 1.10.0
 
-- Map the stable upstream transcription types to the existing Swift protocol and stable core entry point. Review binary WebSocket routing, model capability lookup and transcription envelope contracts against native Data transport and catalog decoding. Expose the stable streaming transcription selector and streaming speech translation, preserve provider errors on empty results, add agent settings, preserve chat state on invalid regeneration and honor provider or callback-directed stream retry timing, and finalize realtime shutdown after transport closure. Upstream evidence reviewed against @ai-sdk/provider 4.0.40, @ai-sdk/provider-utils 5.0.88, ai 7.1.1.
-  Compatibility: Additive Swift interfaces and model capabilities with a compatible dependency range.
+- Add message summaries, exchange grouping and validation, tool output rewriting, fingerprints, usage accumulation and speech format inference. Share the stream opening retry budget across HTTP and early provider failures. Attach provider options to image input files and keep realtime sends serialized after failures.
+  Compatibility: Existing AIMessage and ImageInputFile initializers are preserved. Retryable failures before output now use the configured request retry policy. Explicit stream retries retain their separate budget.

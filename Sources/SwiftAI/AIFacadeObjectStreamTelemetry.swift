@@ -66,9 +66,11 @@ func objectStreamWithTelemetry<Object: Sendable>(
                 try validateRetryPolicy(retryPolicy)
 
                 var errors: [String] = []
+                var retriesUsed = 0
                 var delay = retryPolicy.initialDelayNanoseconds
                 while true {
-                    var yieldedPart = false
+                    var hasAttemptOutput = false
+                    var attemptHeaders: [String: String] = [:]
                     do {
                         let stream = try await dispatcher.executeLanguageModelCall(
                             callID: callID,
@@ -79,7 +81,11 @@ func objectStreamWithTelemetry<Object: Sendable>(
                         )
                         for try await part in stream {
                             try Task.checkCancellation()
-                            yieldedPart = true
+                            if case let .raw(raw) = part, let error = raw.streamProviderError,
+                               error.isRetryable, !hasAttemptOutput, retriesUsed < retryPolicy.maxRetries {
+                                throw error
+                            }
+                            hasAttemptOutput = hasAttemptOutput || part.countsAsAttemptOutput
                             switch part {
                             case let .textDelta(delta):
                                 text += delta
@@ -96,6 +102,7 @@ func objectStreamWithTelemetry<Object: Sendable>(
                                 providerMetadata.merge(metadata) { _, new in new }
                             case let .responseMetadata(metadata):
                                 responseMetadata = metadata
+                                attemptHeaders = metadata.headers
                             case .raw(.error):
                                 finishReason = "error"
                             case let .finish(reason, partUsage):
@@ -106,6 +113,9 @@ func objectStreamWithTelemetry<Object: Sendable>(
                             }
                             continuation.yield(part)
                         }
+                        // Cancellation can end iteration with nil rather than an error.
+                        // Check before claiming the terminal event or calling onStepFinish.
+                        try Task.checkCancellation()
                         let output = objectStreamTelemetryOutput(
                             text: objectResult?.text ?? text,
                             rawObject: objectResult?.rawObject,
@@ -163,20 +173,26 @@ func objectStreamWithTelemetry<Object: Sendable>(
                     } catch is CancellationError {
                         throw AIRetryError(reason: .cancelled, attempts: errors.count + 1, errors: errors)
                     } catch {
-                        if yieldedPart {
-                            throw error
+                        guard !hasAttemptOutput, retryPolicy.maxRetries > 0 else { throw error }
+                        let providerError = error as? AIStreamProviderError
+                        if let providerError {
+                            guard providerError.isRetryable, retriesUsed < retryPolicy.maxRetries else { throw error }
+                            errors.removeAll()
+                        } else {
+                            errors.append(String(describing: error))
+                            let attempts = errors.count
+                            guard isRetryable(error) else {
+                                if attempts == 1 { throw error }
+                                throw AIRetryError(reason: .errorNotRetryable, attempts: attempts, errors: errors)
+                            }
+                            guard retriesUsed < retryPolicy.maxRetries else {
+                                if attempts == 1 { throw error }
+                                throw AIRetryError(reason: .maxRetriesExceeded, attempts: attempts, errors: errors)
+                            }
                         }
-                        errors.append(String(describing: error))
-                        let attempts = errors.count
-                        guard retryPolicy.maxRetries > 0 else { throw error }
-                        guard isRetryable(error) else {
-                            if attempts == 1 { throw error }
-                            throw AIRetryError(reason: .errorNotRetryable, attempts: attempts, errors: errors)
-                        }
-                        guard attempts <= retryPolicy.maxRetries else {
-                            throw AIRetryError(reason: .maxRetriesExceeded, attempts: attempts, errors: errors)
-                        }
-                        let sleepDelay = retryDelayNanoseconds(from: error, exponentialBackoffDelay: delay)
+                        retriesUsed += 1
+                        let headers = providerError?.responseHeaders ?? httpHeaders(from: error) ?? attemptHeaders
+                        let sleepDelay = retryHeaderDelayNanoseconds(from: headers, exponentialBackoffDelay: delay) ?? delay
                         await dispatcher.record(telemetryEvent(
                             kind: .retry,
                             callID: callID,
@@ -184,7 +200,7 @@ func objectStreamWithTelemetry<Object: Sendable>(
                             providerID: providerID,
                             modelID: modelID,
                             options: telemetry,
-                            attempt: attempts,
+                            attempt: retriesUsed,
                             maxRetries: retryPolicy.maxRetries,
                             delayNanoseconds: sleepDelay,
                             durationNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
@@ -262,6 +278,19 @@ func objectStreamWithTelemetry<Object: Sendable>(
                 }
             }
             task.cancel()
+        }
+    }
+}
+
+private extension ObjectStreamPart {
+    var countsAsAttemptOutput: Bool {
+        switch self {
+        case .warning, .metadata, .responseMetadata:
+            return false
+        case let .raw(part):
+            return part.streamProviderError != nil || part.countsAsAttemptOutput
+        default:
+            return true
         }
     }
 }

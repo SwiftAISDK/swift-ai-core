@@ -10,7 +10,7 @@ import SwiftAIProviderUtilities
         let trace = SteeringTestTrace()
         let model = recovering(trace, failures: 2)
         let stream = AI.streamText(model: model, request: .init(messages: [.user("test")]),
-                                   streamRetries: 3, telemetry: .init(integrations: [trace]))
+                                   retryPolicy: .init(maxRetries: 0), streamRetries: 3, telemetry: .init(integrations: [trace]))
         #expect(try await text(stream) == "hello")
         #expect(await trace.requests.count == 3)
         let delays = await trace.events.filter { $0.kind == .retry }.compactMap(\.delayNanoseconds)
@@ -21,7 +21,7 @@ import SwiftAIProviderUtilities
         let trace = SteeringTestTrace()
         let model = recovering(trace, responseHeaders: ["retry-after": "1"], errorHeaders: ["Retry-After-Ms": "125"])
         let stream = AI.streamText(model: model, request: .init(messages: [.user("test")]),
-                                   streamRetries: 1, telemetry: .init(integrations: [trace]))
+                                   retryPolicy: .init(maxRetries: 0), streamRetries: 1, telemetry: .init(integrations: [trace]))
         #expect(try await text(stream) == "hello")
         #expect(await trace.events.filter { $0.kind == .retry }.compactMap(\.delayNanoseconds) == [125_000_000])
         #expect(await trace.requests.count == 2)
@@ -31,14 +31,16 @@ import SwiftAIProviderUtilities
         let trace = SteeringTestTrace()
         let model = recovering(trace)
         let stream = AI.streamText(model: model, request: .init(messages: [.user("test")]),
-                                   streamRetries: 0, telemetry: .init(integrations: [trace]),
+                                   retryPolicy: .init(maxRetries: 0), streamRetries: 0, telemetry: .init(integrations: [trace]),
                                    onError: { event in
+            await trace.error(event)
             try await Task.sleep(nanoseconds: 500_000_000)
             #expect(await trace.requests.count == 1)
             event.requestRetry()
         })
         #expect(try await text(stream) == "hello")
         #expect(await trace.requests.count == 2)
+        #expect(await trace.errors.count == 1)
         #expect(await trace.events.filter { $0.kind == .retry }.compactMap(\.delayNanoseconds) == [2_000_000_000])
     }
 
@@ -49,7 +51,7 @@ import SwiftAIProviderUtilities
         let result = Task {
             let stream = AI.streamText(
                 model: model, request: .init(messages: [.user("test")], abortSignal: abort.signal),
-                streamRetries: 1, telemetry: .init(integrations: [trace]),
+                retryPolicy: .init(maxRetries: 0), streamRetries: 1, telemetry: .init(integrations: [trace]),
                 onAbort: { await trace.abort($0) }
             )
             for try await _ in stream {}
@@ -70,7 +72,7 @@ import SwiftAIProviderUtilities
         let model = recovering(trace)
         let consuming = Task {
             let stream = AI.streamText(model: model, request: .init(messages: [.user("test")]),
-                                       streamRetries: 1, telemetry: .init(integrations: [trace]))
+                                       retryPolicy: .init(maxRetries: 0), streamRetries: 1, telemetry: .init(integrations: [trace]))
             for try await _ in stream {}
         }
         defer { consuming.cancel() }

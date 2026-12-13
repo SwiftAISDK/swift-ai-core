@@ -1,33 +1,33 @@
 {
   "schemaVersion": 1,
   "package": "swift-ai-core",
-  "version": "1.9.0",
-  "releaseID": "weekly-upstream-20261206",
+  "version": "1.10.0",
+  "releaseID": "weekly-upstream-20261213",
   "source": {
-    "commit": "dc8154cc9d43964f83fbcb91c9378b3be992c0f9",
-    "baseCommit": "dc8154cc9d43964f83fbcb91c9378b3be992c0f9",
+    "commit": "3952c6803df060bf4bbf729b0908717f1228a11b",
+    "baseCommit": "3952c6803df060bf4bbf729b0908717f1228a11b",
     "workingTree": false,
-    "inputsSHA256": "88a3578f186faee06c0e0a35568011f2f5dc3dace80922669b8772a51934a37a"
+    "inputsSHA256": "f7b6b85f01b82b790b836c46ecfdfcb546ac740f0ac3cef007baba4143dfd606"
   },
   "dependencies": [],
   "changes": [
     {
-      "id": "weekly-upstream-20261206",
-      "notes": "Map the stable upstream transcription types to the existing Swift protocol and stable core entry point. Review binary WebSocket routing, model capability lookup and transcription envelope contracts against native Data transport and catalog decoding. Expose the stable streaming transcription selector and streaming speech translation, preserve provider errors on empty results, add agent settings, preserve chat state on invalid regeneration and honor provider or callback-directed stream retry timing, and finalize realtime shutdown after transport closure. Upstream evidence reviewed against @ai-sdk/provider 4.0.40, @ai-sdk/provider-utils 5.0.88, ai 7.1.1.",
-      "compatibility": "Additive Swift interfaces and model capabilities with a compatible dependency range."
+      "id": "weekly-upstream-20261213",
+      "notes": "Add message summaries, exchange grouping and validation, tool output rewriting, fingerprints, usage accumulation and speech format inference. Share the stream opening retry budget across HTTP and early provider failures. Attach provider options to image input files and keep realtime sends serialized after failures.",
+      "compatibility": "Existing AIMessage and ImageInputFile initializers are preserved. Retryable failures before output now use the configured request retry policy. Explicit stream retries retain their separate budget."
     }
   ],
   "canonicalDirectory": "Packages/swift-ai-core",
   "upstream": [
     {
       "name": "ai",
-      "reviewedVersion": "7.1.1",
+      "reviewedVersion": "7.1.5",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
+      "evidence": "Packages/swift-ai-core/Porting/upstream-tests-ai.json and Docs/Archive/WeeklyUpstreamAudit20261213.json",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-P9LEBIcPs7X8ZQLoEP2wVdOP+l3tjEVn89B91W2R3XSdSpKOXhT/+Ofe+mDOIcA/D4m8aABbmDuIOqiBtBepOA==",
-      "sourceRef": "npm:ai@7.1.1",
-      "testRef": "768cd3ac4d4940cfe989a32d48dd3701d2ab835e",
+      "archiveIntegrity": "sha512-6d/PNtC8xld2BgqLedvrjTfGuR3i8Blw3kWFdQzUb2cvYBgtujIqrE5qMG1uHdMZfLkUipUBHmGYdNLO4gKWyg==",
+      "sourceRef": "npm:ai@7.1.5",
+      "testRef": "2c6308e770ace7cbce9d83e953e123571b5119ba",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionMockModelV4",
@@ -72,7 +72,7 @@
         "VideoModelV3",
         "VideoModelV4"
       ],
-      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
+      "contractReview": "Port message summaries, exchange grouping and bounded selection, history validation, tool output rewriting and usage accumulation. Share the request retry budget across setup and retryable pre-output errors. Check OpenAI accepted SSE and custom provider lookup. Browser WebSocket chat envelope validation, Firefox Fetch reconnect and Node integrations are outside existing Swift adapters."
     },
     {
       "name": "@ai-sdk/provider",
@@ -111,13 +111,13 @@
     },
     {
       "name": "@ai-sdk/provider-utils",
-      "reviewedVersion": "5.0.88",
+      "reviewedVersion": "5.0.92",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
+      "evidence": "Packages/swift-ai-core/Porting/upstream-tests-provider-utils.json and Docs/Archive/WeeklyUpstreamAudit20261213.json",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-uo+8dBXdAMFSszHEKz29N3iY8WtK5fQQytcw4DDXPAfxq8vCfmVfq7bOJiAJpRCfBTihQKWVQd2Pc/2UTuctEg==",
-      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.88",
-      "testRef": "e09573d2b8cf418dc03fe5f2a70ee4278ab2a864",
+      "archiveIntegrity": "sha512-Eg94P7wF2/iaVn5hYcpbfCbvy+6PO9e7srTQS9+6sx/rXyzcP00iOrTz4inRjfsV5m+csThYt5jg6WR04GLY/g==",
+      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.92",
+      "testRef": "2c6308e770ace7cbce9d83e953e123571b5119ba",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionModelV4",
@@ -126,7 +126,7 @@
         "StreamingSpeechModelV4",
         "TranscriptionModelV4"
       ],
-      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
+      "contractReview": "Represent summary markers on native AIMessage and omit them from provider prompt conversion. Reviewed in-place header merging with the Swift dictionary precedence. The eight release test edits emit the same JavaScript. Verified native history, binary data, typed references and GET response behavior."
     }
   ],
   "note": "Independent port. Imported test refs and contract review gaps retain their original status; export is not new upstream parity proof.",
@@ -149,7 +149,7 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Porting/map.json",
-      "sha256": "0a8f8f1287ccbc6e57655ed596e2d0dd90e99aae5498716ff87a83c3e89d4d51"
+      "sha256": "ad8097cfd9603394093b67004b7a5279443c4470632f6141ce5f0694e19e0c59"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/README.md",
@@ -185,19 +185,19 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeBatch.swift",
-      "sha256": "84c60b7105f864b2c0b8ab5a2ee5f8cccc9b605aa573609b2742bd1c915c916d"
+      "sha256": "8e721a591a73aa9e9e3ab45dc7823d5e37d24b50b6ee23c239b6a965470d4424"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeDecision.swift",
-      "sha256": "c30c3908c5b5683acc2532350136fb6ef27bef02ed93eded1a2e4544e46f8bb1"
+      "sha256": "2f023ea81bfe68444806b61bf4d86a3944f70b888f72f72f3cc75c247d817450"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeEvaluation.swift",
-      "sha256": "4f12ed47a4441565caff4049f121670074482f6c2d84453e9b8f1ebf454b71f4"
+      "sha256": "83a7d0ddf3d01328eca0e31dfe72c3ff68b712ea705d5dd66f449deb00fb2afa"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeExtraction.swift",
-      "sha256": "0cf4b5cb1871c39d41824883e0f1daf5734afe3b4ea4bdf509d1cb310284b2b2"
+      "sha256": "f5e71827960ff34fb4372a9e48482538b808e0a89824f79560c209d80a7ba23e"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeGenerateObject.swift",
@@ -225,11 +225,11 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeObjectStreamTelemetry.swift",
-      "sha256": "116f71e9700a8cb34925021237b6ad29c6bdba8a5a8cdc89fdf324e348061ffa"
+      "sha256": "70aec87aefe02a548d104e016abe6337b9bdfbc4c0d618c2b728b9530a814b86"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeSpeechTranslation.swift",
-      "sha256": "1f7b17999430089de940e5edd61a1a6c4184e9f827004bb8f3c4d24ac8ce7d18"
+      "sha256": "20d2a8201673549b4442ce64e8ee0631f1ae572a187606600e89a3906df19f08"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeStreamEnumJSON.swift",
@@ -257,11 +257,11 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeStreamTextTelemetry.swift",
-      "sha256": "a53021ac99da65c48a32581ec520f5af9b1dea9f862051cef2a14d8eabdbd279"
+      "sha256": "b67e2346a336cb101cc6f123d706b19fd9d731302b9b5255fd34d40de21e65c4"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeStreamingSpeech.swift",
-      "sha256": "392aeb7d908b8547ea50d66148567cf16c6841549d4e0f6b064b9afb4800089f"
+      "sha256": "daa30627011ca78ab1da65f828ad453bf77b04897967cda65285957eaf1e8062"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIFacadeStreamingTranscription.swift",
@@ -297,7 +297,7 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIRealtimeSession.swift",
-      "sha256": "e65b0e6d618cff13aea1e67922c3add7e03937e8569eac15382862038b7d5a5b"
+      "sha256": "d2be840349fe770473132765708e99fabcf02a58be7ca7b05158ce5f75e136da"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIRetryRuntime.swift",
@@ -313,7 +313,7 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AITelemetryRuntime.swift",
-      "sha256": "ee55db5c90a93c942ba70ee37e96915999f6f4f012a2e6c200577a7ca5d7f34a"
+      "sha256": "c3be4c24059c183be902d8c9e95386acbc633d446f980f0ab61a9aacb551e304"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AITelemetrySerialization.swift",
@@ -326,6 +326,10 @@
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/AIToolExecution.swift",
       "sha256": "7091cf984654cc7a9417bb90cb23ec8f10a8edf5edfa1ecaeb9a764c241f3735"
+    },
+    {
+      "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/CanonicalJSON.swift",
+      "sha256": "ee3aa4fda28248bb8595afa90494bc8a0d2e7ee56bb99f7fc22a430d2f041e98"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/CoreDecision.swift",
@@ -372,6 +376,14 @@
       "sha256": "b8d49a2c044cfe2c61f0424dcaf06ab0002962135eca9b881fb4b7cfadd61471"
     },
     {
+      "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/MessageHistory.swift",
+      "sha256": "ec6ed674b6b13e167e4301dc875fe7be0432ef256f58159423c3279f0efcd5c1"
+    },
+    {
+      "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/MessageHistoryValidation.swift",
+      "sha256": "cb1045b79c3381378a63ab2c51fa5e707414bb18df3af142d86856020b70eb4a"
+    },
+    {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/MiddlewareTypes.swift",
       "sha256": "6efe02504876e8c6d126adc625945160b9f7e88913d659966851962993994284"
     },
@@ -397,7 +409,7 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/StreamTranscriptionResult.swift",
-      "sha256": "82ca3db259ea4c20d504ac4fa891441a3cdd5c6737d470fec86c46f1732656e4"
+      "sha256": "7b2fcc849b038dbf42827875de894c033f60076ee500b4451861d2620a3dc35a"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/StreamingMediaResult.swift",
@@ -420,6 +432,10 @@
       "sha256": "7ebcd28d822490a6d654e1757cc56ade6f902d59f2a90e66c6e46c2ebabb04ee"
     },
     {
+      "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/TokenUsageAccumulator.swift",
+      "sha256": "68dc0d8dd0d84ff6426631f6af6b290c55e62cc352da3ee9bd973ff5b42add50"
+    },
+    {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/ToolCallConcurrency.swift",
       "sha256": "daecf4ae8f8fa475339aacf97bd30226e1bd54dbff75744970566ee357543446"
     },
@@ -428,12 +444,16 @@
       "sha256": "5ac6a7e65c4a6dbe03739fc57614dcb34aafcd62a91a4e6b024179649ff738f6"
     },
     {
+      "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/ToolFingerprints.swift",
+      "sha256": "01ab4c7c72318819a4f83cf1a3e2e992c45bb17bb9cf8523e87daa180968e543"
+    },
+    {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/ToolInputExamplesMiddleware.swift",
       "sha256": "0deb460f68995ab1a22124bddac447d5097b61f99b9dd44d28ef5d43abf42234"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/ToolPreparation.swift",
-      "sha256": "2c762ba8714c6835160f71b2a0df52218ca0f334d0df60a8b129d5ebb13fad1b"
+      "sha256": "45d9d5ed216c851518809e4744f38722b53a134358845a6999e74146702209db"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAI/VideoGenerationOperations.swift",
@@ -453,7 +473,7 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAIProvider/CoreAudioResults.swift",
-      "sha256": "29272a8407c5a18d2c62922d44fbf86c4cbb7722c176ffcb21f57fa1c26536db"
+      "sha256": "b89db9d0d5fcccb5dc1e8294041343e9982296d6e79891076f59871ebf29758c"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAIProvider/CoreBatch.swift",
@@ -489,11 +509,11 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAIProvider/CoreMediaResults.swift",
-      "sha256": "52b20ef9b16b1f629b6006cb3e1fd9c097d90af89b87c03b6a86b840b5a893db"
+      "sha256": "027d4c03a55835e6eb971eedf3c0b010b46ed6a274dc0a53be52f18e061fef2c"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAIProvider/CoreMessages.swift",
-      "sha256": "a378e0d486d10e77b94766babfc5f56b8b16af24c2079c46bcbe62b5ba6349b2"
+      "sha256": "0a4f9c12366e62a09ec3fe4b5336b1dc25a0a6e0034879ebc1c34112340e15f8"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAIProvider/CoreProtocols.swift",
@@ -673,7 +693,7 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAIProviderUtilities/PromptConversion.swift",
-      "sha256": "fec3c21a117f6174ec5668db826ad1f1021a1de87502f461169d8fe4c6886d67"
+      "sha256": "3b0856b993acae21c5115abfdc44fa5b74f38249f214e0e176a70584376ace06"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Sources/SwiftAIProviderUtilities/PromptStandardization.swift",
@@ -796,6 +816,10 @@
       "sha256": "3edafc99f63e0908846a3ad4f240ba687a29e14c6ba2ffdab00656dda64e5d58"
     },
     {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAIProviderTests/GeneratedAudioFormatTests.swift",
+      "sha256": "2bd2f510fdfff8728db2a333d1913232abdb917f1143aaf10d05cf856fbeea6a"
+    },
+    {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAIProviderTests/ProviderUtilsParityTests.swift",
       "sha256": "3fbf139adb7fc4fd60688f54baae8ead5339b0a8dbf7dc9b5f9ebae962299b1a"
     },
@@ -814,6 +838,10 @@
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAIProviderUtilitiesTests/JSONSchemaTransformationTests.swift",
       "sha256": "e41b323a9739f8d8650dc3cca9837a0716f0ef7b36f21c0d00f93ce2064a96c7"
+    },
+    {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAIProviderUtilitiesTests/MessageSummaryReleaseTests.swift",
+      "sha256": "8c4e44a99b510b30d2136d7397f24f7456d7225e20304368149754fa958b340a"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAIProviderUtilitiesTests/ProviderUtilsHelperParityTests.swift",
@@ -841,27 +869,43 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/ExtractionTelemetryUpstreamTests.swift",
-      "sha256": "46c79285057d1480dee6f9628bed81ee07e6958f1d607dd295d339b6ab7e232d"
+      "sha256": "dc8ac8c8bf89b1df8a6da740f5971a4c3ea3e2d10aba010d768f0e16f10b0e85"
+    },
+    {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/MessageHistoryReleaseTests.swift",
+      "sha256": "9a5cd35591ad7c411a0227ca3563473a61c9ef9c7284135c1b68b511c4d38989"
+    },
+    {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/ObjectStreamCancellationTests.swift",
+      "sha256": "721dcf3706d874e43ae94b38a5fa876ecb6daa2ab6c8d8b07c8e8a7ecb2ce527"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/ProviderTelemetryCredentialsUpstreamTests.swift",
       "sha256": "096e8d104363e8873d7acb43864d3e509d38b405256d3a9c85ba119efe72acc9"
     },
     {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/RealtimeSendQueueReleaseTests.swift",
+      "sha256": "1d40f8441510c206246e32cbf456dcdd52c8e812c3aac0a08051c06311a9f76a"
+    },
+    {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/SpeechTranslationUpstreamTests.swift",
-      "sha256": "cfb8be28686183872e24d4954a9007029e9882fb82190ade51fd1ff2a680a190"
+      "sha256": "2135a923426ec5c84a8340877b90b5e953e72f61e2a6c83c7ce5b5114bbff310"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/SteeringDeliveryUpstreamTests.swift",
       "sha256": "a5405c04e1f7c533822d1a5837911aa10f09907888b77b1a6e208d0403a92047"
     },
     {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/StreamEarlyRetryReleaseTests.swift",
+      "sha256": "91ce1b8ae32da25d78845c898b8e97407ed5f962ed5e83cbc02c289b00ee1fa5"
+    },
+    {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/StreamRetryDelayUpstreamTests.swift",
-      "sha256": "1a3cb681c22bc069e065b8b9880d6782200dae32810cc45449a32ebfc1b32f2a"
+      "sha256": "274f4fbf2ee8861c9b74405249d3de8ce6a7c541854d22c411016cd4402a262e"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/StreamTranscriptionUpstreamTests.swift",
-      "sha256": "bdc12ba0f346b214ba9a8282b39a1d67b40c76ddf7f9dd37abc1aef2dd3e594e"
+      "sha256": "dbdc25f4d1344acecc0be7162edd63db714b92988b49991d85d42c7ae09afb65"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/TextCompletionMiddlewareUpstreamTests.swift",
@@ -876,12 +920,16 @@
       "sha256": "9bd578b1bd18d13c69d205c028f581fb369b182ec6e7a88d0766b54ed414ee89"
     },
     {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/ToolFingerprintUpstreamTests.swift",
+      "sha256": "58367f283fbb1f1ace522dac671cd004de28a240f8804b970aec618c4ffc0b5e"
+    },
+    {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/Weekly20261101CoreRepairTests.swift",
       "sha256": "5b15ac10e6f7f86fa5b8c7f062de58d3df56816abcdf8c9e72ec011464e39c55"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/Weekly20261101CoreTests.swift",
-      "sha256": "27b408910ceb338b07842d285bf4a8832d176a35a6cce6903316f7272d065b53"
+      "sha256": "5204617549807b5e76b17d749dc3095406ae8bce8d084a8910f9256fbcee9fbc"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/Weekly20261108CoreSelectorTests.swift",
@@ -905,7 +953,7 @@
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/Weekly20261114ExtractionTests.swift",
-      "sha256": "e59cfc75a1a55aff02b4af5fc8cec3fdf10770a797d9d43df78b010e1b466348"
+      "sha256": "59c462928207ec5b1361194a5de6506834ae049b99ca5fcf032dda0dc29a861b"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITests/Weekly20261114TelemetryTests.swift",
@@ -942,6 +990,10 @@
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITransportTests/FixtureDownloadTransport.swift",
       "sha256": "d6c8fab8187cb7aaa1dca486c11f487ab8d21274ad2424e4a6bae2a45a4d6baa"
+    },
+    {
+      "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITransportTests/GetFromAPIUpstreamTests.swift",
+      "sha256": "dfa0c389d05b5621fc1cdfe1d1d9c34879fca43ceaf85c07387b500bda5bf3b2"
     },
     {
       "canonicalPath": "Packages/swift-ai-core/Tests/SwiftAITransportTests/HTTPDNSPinningTests.swift",

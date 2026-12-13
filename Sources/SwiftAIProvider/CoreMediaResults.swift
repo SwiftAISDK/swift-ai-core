@@ -122,6 +122,18 @@ public struct ImageInputFile: Sendable, Equatable {
     public var url: String?
     public var mediaType: String?
     public var fileName: String?
+    /// Provider-specific file metadata, such as a Kling reference ID.
+    public var providerOptions: [String: JSONValue] = [:]
+
+    public init(data: Data, mediaType: String, fileName: String? = nil, providerOptions: [String: JSONValue]) {
+        self.init(data: data, mediaType: mediaType, fileName: fileName)
+        self.providerOptions = providerOptions
+    }
+
+    public init(url: String, mediaType: String? = nil, fileName: String? = nil, providerOptions: [String: JSONValue]) {
+        self.init(url: url, mediaType: mediaType, fileName: fileName)
+        self.providerOptions = providerOptions
+    }
 
     public init(data: Data, mediaType: String, fileName: String? = nil) {
         self.data = data

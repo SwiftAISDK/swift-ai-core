@@ -714,7 +714,7 @@ public final class AIRealtimeSession:
     }
 }
 
-private actor AIRealtimeReadyGate {
+actor AIRealtimeReadyGate {
     private var result: Result<Void, Error>?
     private var waiters: [CheckedContinuation<Void, Error>] = []
 
@@ -746,65 +746,78 @@ private actor AIRealtimeReadyGate {
     }
 }
 
-private actor AIRealtimeSendQueue {
+actor AIRealtimeSendQueue {
     private let intent: AIRealtimeSessionIntent
     private let model: any AIRealtimeModelV4
     private let connection: any AIDuplexWebSocketConnection
     private let readyGate: AIRealtimeReadyGate
-    private var tail: Task<Void, Error>?
+    private let maximumPending: Int
+    private var tail: (id: UUID, task: Task<Void, Error>)?
+    private var pending: [UUID: Task<Void, Error>] = [:]
     private var closed = false
 
     init(
         model: any AIRealtimeModelV4,
         connection: any AIDuplexWebSocketConnection,
         readyGate: AIRealtimeReadyGate,
-        intent: AIRealtimeSessionIntent
+        intent: AIRealtimeSessionIntent,
+        maximumPending: Int = 512
     ) {
         self.intent = intent
         self.model = model
         self.connection = connection
         self.readyGate = readyGate
+        self.maximumPending = maximumPending
     }
 
     func send(_ event: AIRealtimeClientEvent) async throws {
-        guard !closed else { throw AIRealtimeSessionError.closed }
-        let previous = tail
-        let model = self.model
-        let connection = self.connection
-        let readyGate = self.readyGate
-        let intent = self.intent
-        let task = Task {
-            try await readyGate.wait()
-            if let previous {
-                try await previous.value
-            }
+        try await enqueue { [model, intent, connection] in
             if let message = try await model.serializeClientEvent(event, intent: intent) {
+                try Task.checkCancellation()
                 try await sendRealtimeWireMessage(message, over: connection)
             }
         }
-        tail = task
-        try await task.value
     }
 
     func send(_ message: AIRealtimeWireMessage) async throws {
-        guard !closed else { throw AIRealtimeSessionError.closed }
-        let previous = tail
-        let connection = self.connection
-        let readyGate = self.readyGate
-        let task = Task {
-            try await readyGate.wait()
-            if let previous {
-                try await previous.value
-            }
+        try await enqueue { [connection] in
             try await sendRealtimeWireMessage(message, over: connection)
         }
-        tail = task
-        try await task.value
+    }
+
+    private func enqueue(_ operation: @escaping @Sendable () async throws -> Void) async throws {
+        guard !closed else { throw AIRealtimeSessionError.closed }
+        guard pending.count < maximumPending else {
+            throw AIError.invalidArgument(argument: "event", message: "Realtime outgoing queue is full.")
+        }
+        try Task.checkCancellation()
+        let id = UUID()
+        let previous = tail?.task
+        let readyGate = self.readyGate
+        let task = Task {
+            // Wait for the previous write even if its caller saw a failure.
+            _ = await previous?.result
+            try Task.checkCancellation()
+            try await readyGate.wait()
+            try Task.checkCancellation()
+            try await operation()
+        }
+        pending[id] = task
+        tail = (id, task)
+        defer {
+            pending[id] = nil
+            if tail?.id == id { tail = nil }
+        }
+        try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     func close() {
         closed = true
-        tail?.cancel()
+        for task in pending.values { task.cancel() }
         tail = nil
     }
 }

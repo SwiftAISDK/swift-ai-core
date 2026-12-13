@@ -16,7 +16,7 @@ public struct StreamTranscriptionResult: Sendable {
             connect: { signal in
                 var observed = request
                 observed.abortSignal = signal
-                observed.headers = withUserAgentSuffix(request.headers, "ai/7.1.1")
+                observed.headers = withUserAgentSuffix(request.headers, "ai/7.1.5")
                 if let trace {
                     observed.audio = trace.countedAudio
                     await trace.start()

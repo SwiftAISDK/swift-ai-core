@@ -100,6 +100,8 @@ public struct AIMessage: Equatable, Hashable, Sendable {
     public var content: [AIContentPart]
     public var reasoning: String?
     public var providerMetadata: [String: JSONValue]
+    /// Marks a compaction summary in local history.
+    public var summary = false
 
     public init(
         role: MessageRole,
@@ -111,6 +113,17 @@ public struct AIMessage: Equatable, Hashable, Sendable {
         self.content = content
         self.reasoning = reasoning
         self.providerMetadata = providerMetadata
+    }
+
+    public init(
+        role: MessageRole,
+        content: [AIContentPart],
+        reasoning: String? = nil,
+        providerMetadata: [String: JSONValue] = [:],
+        summary: Bool
+    ) {
+        self.init(role: role, content: content, reasoning: reasoning, providerMetadata: providerMetadata)
+        self.summary = summary
     }
 
     public static func system(_ text: String) -> AIMessage {

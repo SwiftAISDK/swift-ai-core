@@ -107,6 +107,8 @@ func streamTextWithTelemetryParts(
                 }
 
                 var errors: [String] = []
+                var retriesUsed = 0
+                var requestRetryBudget = retryPolicy.maxRetries
                 var delay = retryPolicy.initialDelayNanoseconds
                 var streamBackoff = retryPolicy.initialDelayNanoseconds
                 var streamRetryCount = 0
@@ -122,6 +124,8 @@ func streamTextWithTelemetryParts(
                     var openReasoningPartIDs: Set<String> = []
                     var providerExecutedToolCallIDs: Set<String> = []
                     var retryFailure: AIStreamProviderError?
+                    var retryBeforeOutput = false
+                    var hasAttemptOutput = false
                     var streamEndedWithoutOutput = false
                     var receivedSemanticOutput = false
                     var receivedTerminalPart = false
@@ -164,6 +168,15 @@ func streamTextWithTelemetryParts(
                             receivedTerminalPart = receivedTerminalPart || outgoingPart.isStreamRetryTerminalPart
 
                             if let providerError = outgoingPart.streamProviderError {
+                                // Provider overload after the headers may still be
+                                // part of opening the model call. Once any output
+                                // has been forwarded, only explicit stream retry
+                                // policy may restart that attempt.
+                                if !hasAttemptOutput, providerError.isRetryable, retriesUsed < retryPolicy.maxRetries {
+                                    retryFailure = providerError
+                                    retryBeforeOutput = true
+                                    break
+                                }
                                 let retryRequest = AIGenerationRetryRequest()
                                 try? await onError?(AIGenerationErrorEvent(error: providerError, retryRequest: retryRequest))
                                 if providerError.isRetryable, automaticRetryCount < automaticStreamRetries {
@@ -176,6 +189,10 @@ func streamTextWithTelemetryParts(
                                     retryFailure = providerError
                                     break
                                 }
+                            }
+
+                            if outgoingPart.countsAsAttemptOutput {
+                                hasAttemptOutput = true
                             }
 
                             if let steeringAttempt, outgoingPart.closesSteeringInterruptWindow {
@@ -222,10 +239,29 @@ func streamTextWithTelemetryParts(
                         }
 
                         if let retryFailure {
-                            streamRetryCount += 1
                             let headers = retryFailure.responseHeaders ?? attemptStep.responseMetadata.headers
-                            let sleepDelay = retryHeaderDelayNanoseconds(from: headers, exponentialBackoffDelay: streamBackoff) ?? streamBackoff
-                            streamBackoff = nextDelay(current: streamBackoff, policy: retryPolicy)
+                            let backoff: UInt64
+                            let attempt: Int
+                            let maxRetries: Int
+                            if retryBeforeOutput {
+                                backoff = delay
+                                delay = nextDelay(current: delay, policy: retryPolicy)
+                                retriesUsed += 1
+                                requestRetryBudget = retryPolicy.maxRetries - retriesUsed
+                                attempt = retriesUsed
+                                maxRetries = retryPolicy.maxRetries
+                            } else {
+                                streamRetryCount += 1
+                                backoff = streamBackoff
+                                streamBackoff = nextDelay(current: streamBackoff, policy: retryPolicy)
+                                retriesUsed = 0
+                                requestRetryBudget = retryPolicy.maxRetries
+                                delay = retryPolicy.initialDelayNanoseconds
+                                attempt = streamRetryCount
+                                maxRetries = automaticStreamRetries + (callbackRetried ? 1 : 0)
+                            }
+                            errors.removeAll()
+                            let sleepDelay = retryHeaderDelayNanoseconds(from: headers, exponentialBackoffDelay: backoff) ?? backoff
                             for id in openTextPartIDs.sorted() {
                                 continuation.yield(.part(.textEnd(id: id)))
                             }
@@ -241,8 +277,8 @@ func streamTextWithTelemetryParts(
                                 providerID: providerID,
                                 modelID: modelID,
                                 options: telemetry,
-                                attempt: streamRetryCount,
-                                maxRetries: automaticStreamRetries + (callbackRetried ? 1 : 0),
+                                attempt: attempt,
+                                maxRetries: maxRetries,
                                 delayNanoseconds: sleepDelay,
                                 durationNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
                                 errorDescription: String(describing: retryFailure)
@@ -344,20 +380,34 @@ func streamTextWithTelemetryParts(
                         if streamEndedWithoutOutput {
                             throw error
                         }
-                        if yieldedPart || receivedPart {
-                            throw error
+                        // Timeout and caller cancellation always take priority.
+                        if error is AIAbortError || isTextStreamTimeout(error) { throw error }
+                        try (steeringAttempt?.signal ?? abortSignal)?.throwIfAborted()
+                        let inStream = yieldedPart || receivedPart
+                        let retryable = isRetryable(error) || (error as? AIStreamProviderError)?.isRetryable == true
+                        if inStream {
+                            guard !hasAttemptOutput, retryable, retriesUsed < retryPolicy.maxRetries else { throw error }
+                            errors.removeAll()
+                        } else {
+                            errors.append(String(describing: error))
+                            let attempts = errors.count
+                            guard requestRetryBudget > 0 else { throw error }
+                            guard retriesUsed < retryPolicy.maxRetries else {
+                                throw AIRetryError(reason: .maxRetriesExceeded, attempts: attempts, errors: errors)
+                            }
+                            guard retryable else {
+                                if attempts == 1 { throw error }
+                                throw AIRetryError(reason: .errorNotRetryable, attempts: attempts, errors: errors)
+                            }
                         }
-                        errors.append(String(describing: error))
-                        let attempts = errors.count
-                        guard retryPolicy.maxRetries > 0 else { throw error }
-                        guard isRetryable(error) else {
-                            if attempts == 1 { throw error }
-                            throw AIRetryError(reason: .errorNotRetryable, attempts: attempts, errors: errors)
+                        retriesUsed += 1
+                        let headers = (error as? AIStreamProviderError)?.responseHeaders
+                            ?? httpHeaders(from: error) ?? attemptStep.responseMetadata.headers
+                        let sleepDelay = retryHeaderDelayNanoseconds(from: headers, exponentialBackoffDelay: delay) ?? delay
+                        if inStream {
+                            requestRetryBudget = retryPolicy.maxRetries - retriesUsed
+                            continuation.yield(.retryAttemptBoundary)
                         }
-                        guard attempts <= retryPolicy.maxRetries else {
-                            throw AIRetryError(reason: .maxRetriesExceeded, attempts: attempts, errors: errors)
-                        }
-                        let sleepDelay = retryDelayNanoseconds(from: error, exponentialBackoffDelay: delay)
                         await dispatcher.record(telemetryEvent(
                             kind: .retry,
                             callID: callID,
@@ -365,15 +415,16 @@ func streamTextWithTelemetryParts(
                             providerID: providerID,
                             modelID: modelID,
                             options: telemetry,
-                            attempt: attempts,
+                            attempt: retriesUsed,
                             maxRetries: retryPolicy.maxRetries,
                             delayNanoseconds: sleepDelay,
                             durationNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
                             errorDescription: String(describing: error)
                         ))
                         if sleepDelay > 0 {
-                            try await sleep(nanoseconds: sleepDelay, abortSignal: abortSignal)
+                            try await sleep(nanoseconds: sleepDelay, abortSignal: steeringAttempt?.signal ?? abortSignal)
                         }
+                        try steeringAttempt?.checkForInterrupt()
                         delay = nextDelay(current: delay, policy: retryPolicy)
                     }
                 }
@@ -516,6 +567,18 @@ private func isStreamRetrySemanticOutput(_ part: LanguageStreamPart) -> Bool {
     default:
         return false
     }
+}
+
+extension LanguageStreamPart {
+    var countsAsAttemptOutput: Bool {
+        switch self {
+        case .streamStart, .requestMetadata, .responseMetadata, .metadata, .ping, .raw, .error:
+            return false
+        default:
+            return true
+        }
+    }
+
 }
 
 private extension LanguageStreamPart {
