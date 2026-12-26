@@ -349,7 +349,7 @@ private func isSemanticLanguageOutput(_ part: LanguageStreamPart) -> Bool {
         return !argumentsDelta.isEmpty
     case .file, .reasoningFile, .toolCall:
         return true
-    case .ping, .requestMetadata, .steeringMessage, .streamStart,
+    case .ping, .resetStep, .requestMetadata, .steeringMessage, .streamStart,
          .textStart,
          .textEnd,
          .textEndWithCitations,
@@ -503,6 +503,9 @@ func isRetryable(_ error: Error) -> Bool {
     }
     if let error = error as? AIAPICallError {
         return error.isRetryable
+    }
+    if let error = error as? any AIHTTPFailure {
+        return error.apiCallError.isRetryable
     }
     if let error = error as? GatewayError {
         return error.isRetryable

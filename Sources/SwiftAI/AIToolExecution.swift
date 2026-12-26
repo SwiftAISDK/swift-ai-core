@@ -525,6 +525,8 @@ func executeHistoricalToolApprovals(
     telemetry: AIToolLoopTelemetryContext? = nil,
     stepIndex: Int = 0
 ) async throws -> AIHistoricalToolApprovalExecution {
+    try request.abortSignal?.throwIfAborted()
+    try Task.checkCancellation()
     let collected = try collectToolApprovals(messages: request.messages)
     guard !collected.approvedToolApprovals.isEmpty || !collected.deniedToolApprovals.isEmpty else {
         return AIHistoricalToolApprovalExecution()
@@ -547,6 +549,8 @@ func executeHistoricalToolApprovals(
         toolApproval: toolApproval,
         toolApprovalSecret: toolApprovalSecret
     )
+    try request.abortSignal?.throwIfAborted()
+    try Task.checkCancellation()
     let approvedBatch = try await executeToolCalls(
         validated.approvedToolApprovals.map(\.toolCall),
         toolsByName: toolsByName,
@@ -560,6 +564,8 @@ func executeHistoricalToolApprovals(
         })
     )
 
+    try request.abortSignal?.throwIfAborted()
+    try Task.checkCancellation()
     let deniedApprovals = localDeniedApprovals + providerExecutedDeniedApprovals + validated.deniedToolApprovals
     let deniedResults = deniedApprovals.map { approval in
         let toolCall = approval.toolCall
@@ -671,14 +677,44 @@ struct AIPreparedToolSet: Sendable {
 actor AIToolDiscoveryState {
     private var discovered: Set<String> = []
 
+    private func restore(_ messages: [AIMessage], tools: [String: AITool]) {
+        var calls: [String: String] = [:]
+        for message in messages {
+            for part in message.content {
+                switch part {
+                case .toolCall(let call) where message.role == .assistant:
+                    calls[call.id] = call.name
+                case .toolResult(let result) where message.role == .tool || message.role == .assistant:
+                    guard calls[result.toolCallID] == result.toolName, !result.preliminary else { continue }
+                    calls.removeValue(forKey: result.toolCallID)
+                    let output = result.modelOutput ?? result.result
+                    guard !result.isError,
+                          !["execution-denied", "error-text", "error-json"].contains(output["type"]?.stringValue ?? ""),
+                          let tool = tools[result.toolName] else { continue }
+                    if tool.deferLoading { discovered.insert(tool.name) }
+                    guard tool.toolSearchMarker else { continue }
+                    let value = output["type"] == "json" ? output["value"] : output
+                    for match in value?["tools"]?.arrayValue ?? [] {
+                        if let name = match["name"]?.stringValue, tools[name]?.deferLoading == true {
+                            discovered.insert(name)
+                        }
+                    }
+                default: continue
+                }
+            }
+        }
+    }
+
     func prepare(
         tools: [AITool],
-        routing: AIToolCallerRouting
+        routing: AIToolCallerRouting,
+        messages: [AIMessage] = []
     ) throws -> AIPreparedToolSet {
         let allTools = try toolsByName(from: tools)
         try validateRouting(routing, tools: allTools)
         try validateDeferredTools(tools, routing: routing, allTools: allTools)
 
+        if tools.contains(where: \.toolSearchMarker) { restore(messages, tools: allTools) }
         var activeTools = tools.filter { !$0.deferLoading || discovered.contains($0.name) }
         for index in activeTools.indices where activeTools[index].toolSearchMarker {
             let searchName = activeTools[index].name

@@ -13,6 +13,11 @@ public func getErrorMessage(_ value: Any?) -> String {
     return String(describing: value)
 }
 
+/// A provider-specific failure that retains the HTTP status and retry policy.
+public protocol AIHTTPFailure: Error, Sendable {
+    var apiCallError: AIAPICallError { get }
+}
+
 public struct AIAPICallError: Error, Equatable, CustomStringConvertible, Sendable {
     /// A provider's explanatory message, while responseBody retains the wire body.
     public var message: String? = nil

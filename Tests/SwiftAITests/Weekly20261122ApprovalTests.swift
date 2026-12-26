@@ -239,3 +239,62 @@ private func runApprovalFixture(
                                           toolApproval: approve, toolApprovalSecret: approvalFixtureSecret, retryPolicy: .none)
     return .init(text: result.text, messages: result.responseMessages, parts: [])
 }
+
+// ai/generate-text/tool-approval-follow-up.test.ts, VT-A1 ... VT-B1.
+extension Weekly20261122ApprovalTests {
+    @Test(arguments: [false, true], ["pre", "refine", "execute", "success"])
+    func approvalContinuationAbort(_ streaming: Bool, _ stage: String) async throws {
+        let original = try await callApprovalTool(streaming: streaming, status: .userApproval, trace: ApprovalTrace())
+        let approval = try #require(original.approvalRequest)
+        let assistant = try #require(original.messages.first)
+        let trace = ApprovalTrace()
+        let refined = AIAbortController(), aborted = AIAbortController()
+        let history: [AIMessage] = [.user("test"), assistant, .toolResponses(approvalResponses: [
+            .init(id: approval.id, approved: true)
+        ])]
+        var request = LanguageModelRequest(messages: history)
+        request.abortSignal = aborted.signal
+        let tool = AITool(name: "tool1", parameters: ["type": "object", "properties": ["value": ["type": "string"]]],
+            refineArguments: { input in
+                refined.abort()
+                if stage == "refine" { aborted.abort(reason: "cancelled") }
+                return input
+            }) { input in
+                await trace.execute(input)
+                if stage == "execute" { aborted.abort(reason: "cancelled") }
+                return "result1"
+            }
+        let model = SteeringFixtureModel { request in
+            _ = await trace.begin(request)
+            return .init(text: "done", finishReason: "stop", rawValue: [:])
+        }
+        if stage == "pre" { aborted.abort(reason: "cancelled") }
+        do {
+            let policy: AIToolApproval = { context in await trace.approve(context); return .approved() }
+            if streaming {
+                let response = AI.streamTextResult(model: model, request: request, executableTools: [tool],
+                    toolApproval: policy, toolApprovalSecret: approvalFixtureSecret, retryPolicy: .none,
+                    onError: { await trace.error($0) })
+                let text = try await response.text
+                #expect(stage == "success")
+                #expect(text == "done")
+                var count = 0
+                for try await part in response.parts { if case .toolResult = part { count += 1 } }
+                #expect(count == 1)
+            } else {
+                let response = try await runApprovalFixture(model, streaming: false, request: request, tool: tool,
+                                                           approve: policy, trace: trace)
+                #expect(stage == "success")
+                #expect(response.messages.flatMap(\.content).filter { if case .toolResult = $0 { return true }; return false }.count == 1)
+            }
+        } catch {
+            #expect(stage != "success")
+            #expect(error is AIAbortError || error is CancellationError)
+        }
+        #expect(await trace.errors.isEmpty)
+        #expect(refined.signal.isAborted == (stage != "pre"))
+        #expect(await trace.requests.count == (stage == "success" ? 1 : 0))
+        #expect(await trace.executions.count == (stage == "success" || stage == "execute" ? 1 : 0))
+        if stage == "pre" || stage == "refine" { #expect(await trace.approvalMessages.isEmpty) }
+    }
+}

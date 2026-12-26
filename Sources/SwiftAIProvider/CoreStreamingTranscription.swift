@@ -269,19 +269,27 @@ public struct AIStreamingTranscriptionError:
     public var message: String
     public var rawValue: JSONValue?
     public var closeMetadata: AIDuplexWebSocketCloseMetadata?
+    /// The provider endpoint without request-specific query parameters.
+    public var url: String?
+    /// Whether a new request may succeed after this provider failure.
+    public var isRetryable: Bool
 
     public init(
         provider: String,
         code: String? = nil,
         message: String,
         rawValue: JSONValue? = nil,
-        closeMetadata: AIDuplexWebSocketCloseMetadata? = nil
+        closeMetadata: AIDuplexWebSocketCloseMetadata? = nil,
+        url: String? = nil,
+        isRetryable: Bool = false
     ) {
         self.provider = provider
         self.code = code
         self.message = message
         self.rawValue = rawValue
         self.closeMetadata = closeMetadata
+        self.url = url
+        self.isRetryable = isRetryable
     }
 
     public var description: String {

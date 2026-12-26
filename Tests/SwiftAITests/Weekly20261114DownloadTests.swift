@@ -17,6 +17,19 @@ private struct November14FileModel: LanguageModel {
     }
 }
 
+@Test func generatedFileDecodesUTF8TextFromBase64AndBytes() throws {
+    let hello = try #require(Data(base64Encoded: "SGVsbG8="))
+    #expect(hello == Data([72, 101, 108, 108, 111]))
+    #expect(AIStreamFile(mediaType: "text/plain", data: hello).text == "Hello")
+    let svg = #"<svg xmlns="http://www.w3.org/2000/svg"><text>Field &amp; Flour — 世界</text></svg>"#
+    let bytes = Data(svg.utf8)
+    let fromBase64 = AIStreamFile(mediaType: "image/svg+xml", data: try #require(Data(base64Encoded: bytes.base64EncodedString())))
+    #expect(fromBase64.text == svg)
+    #expect(fromBase64.text == svg)
+    #expect(AIStreamFile(mediaType: "image/svg+xml", data: bytes).text == svg)
+    #expect(AIStreamFile(mediaType: "application/pdf", providerReference: ["openai": "file-id"]).text == nil)
+}
+
 @Suite("Weekly20261114 explicit download forwarding")
 struct Weekly20261114DownloadTests {
     @Test(arguments: [false, true])

@@ -860,6 +860,16 @@ func mapStructuredLanguageStreamToOutputStream<FinalOutput: Sendable, PartialOut
             do {
                 for try await part in stream {
                     try Task.checkCancellation()
+                    if part == .resetStep {
+                        step = LanguageStreamToolStep()
+                        stepFinished = false
+                        rawValues.removeAll(keepingCapacity: true)
+                        lastPublishedText = nil
+                        incrementalParser = output.makeIncrementalPartialParser?()
+                        lastArraySnapshot = nil
+                        continuation.yield(.raw(.resetStep))
+                        continue
+                    }
                     if stepFinished {
                         switch part {
                         case .toolResult, .toolApprovalRequest, .toolApprovalResponse: break

@@ -1,3 +1,4 @@
+import Foundation
 import SwiftAI
 import Testing
 
@@ -331,4 +332,42 @@ private actor BatchOutputMockProvider: AIBatchProvider {
             continuation.finish()
         }
     }
+}
+
+
+private struct ImageMediaTypeModel: ImageModel {
+    let providerID = "mock-provider"
+    let modelID = "mock-image"
+    let maxImagesPerCall = 4
+    func generateImage(_ request: ImageGenerationRequest) async throws -> ImageGenerationResult {
+        let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg"/>"#.utf8).base64EncodedString()
+        var result = ImageGenerationResult(urls: [], base64Images: [
+            svg,
+            "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k=",
+            "R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=",
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
+        ], rawValue: .null)
+        result.mediaTypes = ["image/svg+xml", nil, "application/octet-stream", ""]
+        return result
+    }
+}
+
+@Test func generateImageResolvesExplicitAndDetectedMediaTypes() async throws {
+    let expected = ["image/svg+xml", "image/jpeg", "image/gif", "image/png"]
+    let result = try await AI.generateImage(model: ImageMediaTypeModel(), prompt: "A cat")
+    #expect(result.mediaTypes == expected)
+    #expect(result.calls.first?.mediaTypes == expected)
+    let multiple = try await AI.generateImage(model: ImageMediaTypeModel(), prompt: "A cat", count: 8)
+    #expect(multiple.mediaTypes == expected + expected)
+    #expect(multiple.calls.map { $0.mediaTypes } == [expected, expected])
+}
+
+@Test func batchOutputPreservesExplicitImageMediaType() async throws {
+    let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg"/>"#.utf8).base64EncodedString()
+    var result = ImageGenerationResult(urls: [], base64Images: [svg], rawValue: .null)
+    result.mediaTypes = ["image/svg+xml"]
+    let items = try await collectBatchOutput([.image(.succeeded(id: "image", result: result))])
+    guard case let .image(.succeeded(_, image)) = items.first else { Issue.record("Expected image batch result"); return }
+    #expect(image.base64Images == [svg])
+    #expect(image.mediaTypes == ["image/svg+xml"])
 }

@@ -165,6 +165,8 @@ public func convertImageModelFileToDataURI(_ file: ImageInputFile) throws -> Str
 public struct ImageGenerationCall: Equatable, Sendable {
     public var urls: [String]
     public var base64Images: [String]
+    /// Provider-reported types aligned with the base64 image array.
+    public var mediaTypes: [String?]? = nil
     public var warnings: [AIWarning]
     public var usage: TokenUsage?
     public var providerMetadata: [String: JSONValue]
@@ -190,6 +192,8 @@ public struct ImageGenerationCall: Equatable, Sendable {
 public struct ImageGenerationResult: Sendable {
     public var urls: [String]
     public var base64Images: [String]
+    /// Provider-reported types aligned with the base64 image array.
+    public var mediaTypes: [String?]? = nil
     public var rawValue: JSONValue
     public var warnings: [AIWarning]
     public var usage: TokenUsage?

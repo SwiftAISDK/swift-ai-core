@@ -346,6 +346,10 @@ public struct AIStreamFile: Equatable, Hashable, Sendable {
     public var id: String?
     public var mediaType: String
     public var data: Data?
+    /// The UTF-8 content of materialized bytes. References without bytes have no text.
+    public var text: String? {
+        data.map { String(decoding: $0, as: UTF8.self) }
+    }
     public var url: String?
     public var filename: String?
     public var providerReference: AIProviderReference?
@@ -409,6 +413,8 @@ public struct AIRequestMetadata: Equatable, Hashable, Sendable {
 public enum LanguageStreamPart: Equatable, Sendable {
     /// A keepalive that carries no generated content.
     case ping
+    /// Discard this attempt's provisional output before replaying the step.
+    case resetStep
     /// A delivered user steering message, before the receiving model step.
     case steeringMessage(id: String, message: AIMessage, stepNumber: Int)
     case streamStart(warnings: [AIWarning])

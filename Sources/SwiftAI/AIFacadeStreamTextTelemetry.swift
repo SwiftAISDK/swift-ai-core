@@ -323,40 +323,43 @@ func streamTextWithTelemetryParts(
                         singleStepResult?.append(step.toolStep(
                             index: 0, toolResults: [], approvalRequests: [], approvalResponses: []
                         ))
-                        let result = TextGenerationResult(
-                            text: step.text,
-                            reasoning: step.reasoning,
-                            finishReason: step.finishReason,
-                            usage: step.usage,
-                            toolCalls: step.toolCalls,
-                            toolApprovalRequests: step.approvalRequests,
-                            toolApprovalResponses: step.approvalResponses,
-                            providerMetadata: step.providerMetadata,
-                            rawValue: .object([:]),
-                            warnings: step.warnings,
-                            requestMetadata: step.requestMetadata ?? input.map { AIRequestMetadata(body: $0) } ?? AIRequestMetadata(),
-                            responseMetadata: step.responseMetadata
-                        )
                         if await terminalState.claimTerminalEvent() {
-                            await dispatcher.record(telemetryEvent(
-                                kind: .end,
-                                callID: callID,
-                                operationID: operationID,
-                                providerID: providerID,
-                                modelID: modelID,
-                                options: telemetry,
-                                maxRetries: retryPolicy.maxRetries,
-                                durationNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
-                                output: textGenerationTelemetryOutput(result),
-                                usage: result.usage,
-                                warnings: result.warnings,
-                                providerMetadata: result.providerMetadata,
-                                responseMetadata: result.responseMetadata,
-                                useResponseModelID: true,
-                                requestURL: result.requestMetadata.url
-                            ))
+                            if dispatcher.isEnabled {
+                                var result = TextGenerationResult(
+                                    text: step.text,
+                                    reasoning: step.reasoning,
+                                    finishReason: step.finishReason,
+                                    usage: step.usage,
+                                    toolCalls: step.toolCalls,
+                                    toolApprovalRequests: step.approvalRequests,
+                                    toolApprovalResponses: step.approvalResponses,
+                                    providerMetadata: step.providerMetadata,
+                                    rawValue: .object([:]),
+                                    warnings: step.warnings,
+                                    requestMetadata: step.requestMetadata ?? input.map { AIRequestMetadata(body: $0) } ?? AIRequestMetadata(),
+                                    responseMetadata: step.responseMetadata
+                                )
+                                result.content = step.orderedContent
+                                await dispatcher.record(telemetryEvent(
+                                    kind: .end,
+                                    callID: callID,
+                                    operationID: operationID,
+                                    providerID: providerID,
+                                    modelID: modelID,
+                                    options: telemetry,
+                                    maxRetries: retryPolicy.maxRetries,
+                                    durationNanoseconds: DispatchTime.now().uptimeNanoseconds - started,
+                                    output: textGenerationTelemetryOutput(result),
+                                    usage: result.usage,
+                                    warnings: result.warnings,
+                                    providerMetadata: result.providerMetadata,
+                                    responseMetadata: result.responseMetadata,
+                                    useResponseModelID: true,
+                                    requestURL: result.requestMetadata.url
+                                ))
+                            }
                             if logWarnings {
-                                let providerWarnings = Array(result.warnings.dropFirst(promptWarnings.count))
+                                let providerWarnings = Array(step.warnings.dropFirst(promptWarnings.count))
                                 if promptWarnings.isEmpty || !providerWarnings.isEmpty {
                                     await AIWarningLogging.logWarnings(providerWarnings, providerID: providerID, modelID: modelID)
                                 }
@@ -511,9 +514,15 @@ func publicLanguageStream(
     AsyncThrowingStream { continuation in
         let task = Task {
             do {
+                var hasContent = false
                 for try await event in stream {
                     try Task.checkCancellation()
-                    guard case let .part(part) = event else { continue }
+                    guard case let .part(part) = event else {
+                        if hasContent { continuation.yield(.resetStep) }
+                        hasContent = false
+                        continue
+                    }
+                    if isStreamRetrySemanticOutput(part) { hasContent = true }
                     continuation.yield(part)
                 }
                 continuation.finish()

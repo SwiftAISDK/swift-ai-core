@@ -391,10 +391,28 @@ func stepTelemetryInput(
     ])
 }
 
+private func textCitations(_ content: [AIResultContentPart]) -> JSONValue? {
+    let citations = content.flatMap(\.citations)
+    guard !citations.isEmpty else { return nil }
+    return .array(citations.map { citation in
+        let source = citation.source
+        return .object([
+            "source": .object([
+                "id": .string(source.id), "sourceType": .string(source.sourceType),
+                "url": source.url.map(JSONValue.string), "title": source.title.map(JSONValue.string)
+            ]),
+            "startIndex": citation.startIndex.map { .number(Double($0)) },
+            "endIndex": citation.endIndex.map { .number(Double($0)) },
+            "citedText": citation.citedText.map(JSONValue.string)
+        ])
+    })
+}
+
 func toolStepTelemetryOutput(_ step: AIToolStep) -> JSONValue {
     .object([
         "stepNumber": .number(Double(step.index)),
         "text": .string(step.text),
+        "citations": textCitations(step.content),
         "reasoning": step.reasoning.isEmpty ? nil : .string(step.reasoning),
         "finishReason": step.finishReason.map(JSONValue.string),
         "toolCalls": .array(step.toolCalls.map(toolCallTelemetryJSON)),
@@ -496,6 +514,7 @@ func toolExecutionTelemetryOutput(
 func textGenerationTelemetryOutput(_ result: TextGenerationResult) -> JSONValue {
     .object([
         "text": .string(result.text),
+        "citations": textCitations(result.content),
         "reasoning": result.reasoning.isEmpty ? nil : .string(result.reasoning),
         "finishReason": result.finishReason.map(JSONValue.string),
         "toolCallCount": .number(Double(result.toolCalls.count)),

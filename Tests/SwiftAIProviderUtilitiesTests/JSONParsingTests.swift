@@ -90,6 +90,30 @@ import SwiftAITransport
     #expect(parseFailure.rawValue == nil)
 }
 
+@Test func validateTypesRejectsMalformedAndMissingSchemas() async throws {
+    let value: JSONValue = ["anything": true]
+    for schema: AIValidationSchema? in [nil, .json(.null), .json([]), .lazy { nil }, .lazy { .json(.null) }] {
+        let result = await safeValidateTypes(value, schema: schema)
+        #expect(!result.success)
+        #expect(result.rawValue == value)
+        await #expect(throws: AITypeValidationError.self) { try await validateTypes(value, schema: schema) }
+    }
+}
+
+@Test func validateTypesCallsNativeValidatorWithInput() async throws {
+    let schema = AIValidationSchema.standard { value in
+        guard value.stringValue != nil else {
+            throw AITypeValidationError(value: value, path: "$", message: "Expected string")
+        }
+        return value
+    }
+    let valid = await safeValidateTypes("hello", schema: schema)
+    #expect(valid.success && valid.value == "hello" && valid.rawValue == "hello")
+    let invalid = await safeValidateTypes(123, schema: schema)
+    #expect(!invalid.success && invalid.rawValue == 123)
+    await #expect(throws: AITypeValidationError.self) { try await validateTypes(123, schema: schema) }
+}
+
 @Test func validateTypesEquivalentReturnsValidatedObjectLikeUpstream() throws {
     let schema: JSONValue = [
         "type": "object",

@@ -53,6 +53,12 @@ public struct LanguageStreamNormalizer: Sendable {
         }
 
         switch part {
+        case .resetStep:
+            openParts.removeAll()
+            legacyTextID = nil
+            legacyReasoningID = nil
+            resetLifecycleRepresentations()
+            output.append(part)
         case let .textDelta(delta):
             textRepresentation = try selected(.legacy, current: textRepresentation, channel: "text")
             let id: String
@@ -222,14 +228,32 @@ public struct LanguageStreamNormalizer: Sendable {
 
 package func canonicalLanguageStream(
     _ stream: AsyncThrowingStream<LanguageStreamPart, Error>,
-    providerID: String
+    providerID: String,
+    coalesceToolFinishes: Bool = false
 ) -> AsyncThrowingStream<LanguageStreamPart, Error> {
     AsyncThrowingStream { continuation in
         let task = Task {
             var normalizer = LanguageStreamNormalizer(providerID: providerID)
+            var queuedCall = false
+            var terminal: LanguageStreamPart?
             do {
                 for try await part in stream {
                     try Task.checkCancellation()
+                    if coalesceToolFinishes {
+                        switch part {
+                        case .toolCall(let call) where !call.providerExecuted:
+                            queuedCall = true
+                            terminal = nil
+                        case .finish, .finishMetadata:
+                            if queuedCall, terminal == part { continue }
+                            terminal = part
+                        case .resetStep, .streamStart:
+                            queuedCall = false
+                            terminal = nil
+                        default:
+                            if terminal != nil { queuedCall = false; terminal = nil }
+                        }
+                    }
                     for normalizedPart in try normalizer.normalize(part) {
                         continuation.yield(normalizedPart)
                     }

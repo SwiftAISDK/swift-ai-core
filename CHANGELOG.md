@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.10.0
+## 2.0.0
 
-- Add message summaries, exchange grouping and validation, tool output rewriting, fingerprints, usage accumulation and speech format inference. Share the stream opening retry budget across HTTP and early provider failures. Attach provider options to image input files and keep realtime sends serialized after failures.
-  Compatibility: Existing AIMessage and ImageInputFile initializers are preserved. Retryable failures before output now use the configured request retry policy. Explicit stream retries retain their separate budget.
+- Expose video frames on realtime clients, decode generated file text, preserve per-image MIME types and add tagged value persistence, native type validation and retry metadata for streaming transcription failures. Add direct realtime connections, tracked commands and a streaming binary JSON scanner.
+  Compatibility: Exhaustive switches over AIRealtimeClientEvent must handle inputVideoAppend. LanguageStreamPart adds resetStep for a retracted attempt. Rebuild dependent packages with SwiftAI core 2.0.0.

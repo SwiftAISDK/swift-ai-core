@@ -573,6 +573,8 @@ public enum AIBatchV4ItemResult: Sendable {
 public struct ImageBatchGenerationResult: Sendable {
     public var urls: [String]
     public var base64Images: [String]
+    /// Provider-reported types aligned with the base64 image array.
+    public var mediaTypes: [String?]? = nil
     public var warnings: [AIWarning]
     public var usage: TokenUsage?
     public var response: AIResponseMetadata

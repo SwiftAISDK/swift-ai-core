@@ -129,7 +129,8 @@ extension AI {
                 )
                 let canonicalStream = canonicalLanguageStream(
                     stream,
-                    providerID: model.providerID
+                    providerID: model.providerID,
+                    coalesceToolFinishes: !downloadedRequest.tools.isEmpty
                 )
                 let resolvedFileStream = resolvingGeneratedFileStream(
                     canonicalStream,
@@ -399,6 +400,8 @@ extension AI {
                     )
 
                     let toolDiscovery = AIToolDiscoveryState()
+                    let asyncTools = AIAsyncToolExecution()
+                    defer { asyncTools.cancel() }
                     for index in 0..<maxSteps {
                         let stepDeadline = AIStreamTimeoutDeadline(
                             durationNanoseconds: timeout?.stepNanoseconds,
@@ -534,8 +537,25 @@ extension AI {
                             providerID: stepModel.providerID,
                             modelID: stepModel.modelID
                         )
-                        let executableCalls = step.toolCalls.filter { !$0.providerExecuted && !schemaOnlyToolNames.contains($0.name) }
-                        let unresolvedCalls = step.toolCalls.filter { !$0.providerExecuted && schemaOnlyToolNames.contains($0.name) }
+                        let waitName = stepRequest.tools.first { $0.value["id"] == "anthropic.wait_20261101" }?.key
+                        let candidates = step.toolCalls.filter { !$0.providerExecuted && (!schemaOnlyToolNames.contains($0.name) || $0.name == waitName) }
+                        var executableCalls: [AIToolCall] = []
+                        for call in candidates {
+                            if let tool = executionToolsByName[call.name], let context = stepRequest.toolContexts[call.name] {
+                                do {
+                                    _ = try validateToolContext(toolName: call.name, context: context, contextSchema: tool.contextSchema)
+                                } catch let error as AITypeValidationError {
+                                    // Approval validation fails the stream before any approval callback.
+                                    // An execution-only error can be reported while sibling tools continue.
+                                    guard tool.needsApproval == nil, toolApproval == nil, let onError else { throw error }
+                                    try await onError(AIGenerationErrorEvent(error: error, retryRequest: AIGenerationRetryRequest()))
+                                    continue
+                                }
+                            }
+                            executableCalls.append(call)
+                        }
+                        let hasPending = await asyncTools.hasPending
+                        let unresolvedCalls = step.toolCalls.filter { !$0.providerExecuted && schemaOnlyToolNames.contains($0.name) && $0.name != waitName }
                         let providerExecutedToolCallIDs = Set(step.toolCalls.filter(\.providerExecuted).map(\.id))
                         pendingProviderExecutedToolCallIDs.formUnion(providerExecutedToolCallIDs)
                         let providerExecutedToolResultIDs = Set(step.streamedToolResults.compactMap { result -> String? in
@@ -592,7 +612,7 @@ extension AI {
                             return
                         }
 
-                        guard !executableCalls.isEmpty else {
+                        guard !executableCalls.isEmpty || hasPending else {
                             var completedStep = step.toolStep(
                                 index: index,
                                 toolResults: [],
@@ -652,18 +672,36 @@ extension AI {
                             continue
                         }
 
-                        let toolExecution = try await executeToolCalls(
-                            executableCalls,
-                            toolsByName: executionToolsByName,
-                            request: stepRequest,
-                            toolApproval: toolApproval,
-                            toolApprovalSecret: toolApprovalSecret,
-                            repairToolCall: repairToolCall,
-                            telemetry: toolTelemetry,
-                            stepIndex: index,
-                            convertToolErrorsToResults: true,
-                            invokeInputAvailableCallbacks: false
-                        )
+                        let toolExecution: AIToolExecutionBatch
+                        if waitName != nil || hasPending {
+                            toolExecution = try await asyncTools.execute(
+                                executableCalls,
+                                tools: executionToolsByName,
+                                request: stepRequest,
+                                pausing: index == maxSteps - 1 || !unresolvedCalls.isEmpty ||
+                                    stopWhen.contains { ($0.stepLimit ?? 0) <= index + 1 },
+                                canSend: step.finishReason != "interrupted",
+                                toolApproval: toolApproval,
+                                toolApprovalSecret: toolApprovalSecret,
+                                repairToolCall: repairToolCall,
+                                telemetry: toolTelemetry,
+                                stepIndex: index,
+                                invokeInputAvailableCallbacks: false
+                            )
+                        } else {
+                            toolExecution = try await executeToolCalls(
+                                executableCalls,
+                                toolsByName: executionToolsByName,
+                                request: stepRequest,
+                                toolApproval: toolApproval,
+                                toolApprovalSecret: toolApprovalSecret,
+                                repairToolCall: repairToolCall,
+                                telemetry: toolTelemetry,
+                                stepIndex: index,
+                                convertToolErrorsToResults: true,
+                                invokeInputAvailableCallbacks: false
+                            )
+                        }
                         try stepDeadline.throwIfTimedOut()
                         for approvalRequest in toolExecution.approvalRequests {
                             continuation.yield(.toolApprovalRequest(approvalRequest))
@@ -693,7 +731,8 @@ extension AI {
                         try stepDeadline.throwIfTimedOut()
                         if toolExecution.needsUserApproval
                             || hasPendingTextApproval(completedStep.toolApprovalRequests, responses: completedStep.toolApprovalResponses)
-                            || !unresolvedCalls.isEmpty || toolExecution.results.count < executableCalls.count {
+                            || !unresolvedCalls.isEmpty || executableCalls.count < candidates.count
+                            || toolExecution.results.count < executableCalls.count {
                             steeringEndReason = .waitingForToolResults
                             continuation.finish()
                             return

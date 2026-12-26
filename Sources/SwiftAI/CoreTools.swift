@@ -13,16 +13,21 @@ public struct AIStopConditionContext: Sendable {
 }
 
 public struct AIStopCondition: Sendable {
-    public var evaluate: @Sendable (AIStopConditionContext) async throws -> Bool
+    private(set) var stepLimit: Int?
+    public var evaluate: @Sendable (AIStopConditionContext) async throws -> Bool {
+        didSet { stepLimit = nil }
+    }
 
     public init(_ evaluate: @escaping @Sendable (AIStopConditionContext) async throws -> Bool) {
         self.evaluate = evaluate
     }
 
     public static func isStepCount(_ stepCount: Int) -> AIStopCondition {
-        AIStopCondition { context in
+        var condition = AIStopCondition { context in
             context.steps.count == stepCount
         }
+        condition.stepLimit = stepCount
+        return condition
     }
 
     public static func isLoopFinished() -> AIStopCondition {

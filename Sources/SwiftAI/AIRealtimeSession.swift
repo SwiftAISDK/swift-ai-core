@@ -281,6 +281,10 @@ public final class AIRealtimeSession:
         try await send(.inputAudioAppend(audio: base64))
     }
 
+    public func appendVideoFrame(_ frame: Data, mediaType: String, eventID: String? = nil) async throws {
+        try await send(.inputVideoAppend(frame: frame.base64EncodedString(), mediaType: mediaType, eventID: eventID))
+    }
+
     public func commitAudio() async throws {
         try await send(.inputAudioCommit)
     }
@@ -373,24 +377,24 @@ public final class AIRealtimeSession:
            hasOpened,
            isReady,
            !isCompleted {
-            let shouldSend = beginGracefulClose(metadata: metadata)
-            if shouldSend {
-                do {
-                    try await sendQueue.send(.sessionClose(eventID: eventID))
-                } catch {
-                    fail(error)
-                    return
-                }
+            guard beginGracefulClose(metadata: metadata) else {
+                _ = try? await finalizationGate.wait()
+                return
+            }
+            let sender = Task { [weak self, sendQueue] in
+                do { try await sendQueue.send(.sessionClose(eventID: eventID)) }
+                catch { self?.fail(error) }
             }
             let timeout = Task { [weak self] in
                 try? await Task.sleep(
                     nanoseconds: Self.gracefulCloseTimeoutNanoseconds
                 )
                 guard !Task.isCancelled else { return }
-                await self?.complete(with: metadata, closeTransport: true)
+                self?.fail(AIRealtimeConnection.Failure.closeTimedOut)
             }
             _ = try? await finalizationGate.wait()
             timeout.cancel()
+            sender.cancel()
             return
         }
         guard beginCompletion() else {
@@ -439,6 +443,7 @@ public final class AIRealtimeSession:
                     }
                     var receivedSessionClosed = false
                     for normalized in parseServerEvent(raw) {
+                        await sendQueue.receive(normalized)
                         if case let .sessionStarted(_, delegationMode, _) =
                             normalized {
                             if delegationMode == .provider {
@@ -465,8 +470,10 @@ public final class AIRealtimeSession:
                     }
 
                 case let .closed(metadata):
-                    if requiresConfirmedFinalization,
-                       !isFinalizationConfirmed {
+                    if !hasOpened {
+                        fail(AIRealtimeSessionError.connectionEndedBeforeOpening, closeTransport: false)
+                    } else if ![1000, 1001, 1005].contains(metadata.code) ||
+                              (requiresConfirmedFinalization && !isFinalizationConfirmed) {
                         fail(
                             AIRealtimeSessionError
                                 .unexpectedClosure(metadata),
@@ -754,6 +761,7 @@ actor AIRealtimeSendQueue {
     private let maximumPending: Int
     private var tail: (id: UUID, task: Task<Void, Error>)?
     private var pending: [UUID: Task<Void, Error>] = [:]
+    private var commands = AIRealtimeCommandTracker()
     private var closed = false
 
     init(
@@ -770,12 +778,22 @@ actor AIRealtimeSendQueue {
         self.maximumPending = maximumPending
     }
 
+    func receive(_ event: AIRealtimeServerEvent) { commands.receive(event) }
+
     func send(_ event: AIRealtimeClientEvent) async throws {
-        try await enqueue { [model, intent, connection] in
-            if let message = try await model.serializeClientEvent(event, intent: intent) {
-                try Task.checkCancellation()
-                try await sendRealtimeWireMessage(message, over: connection)
+        guard !closed else { throw AIRealtimeSessionError.closed }
+        let tracked = try commands.begin(event)
+        do {
+            try await enqueue { [model, intent, connection] in
+                if let message = try await model.serializeClientEvent(event, intent: intent) {
+                    try Task.checkCancellation()
+                    try await sendRealtimeWireMessage(message, over: connection)
+                }
             }
+            if let tracked, !tracked.waits { commands.complete(tracked.id) }
+        } catch {
+            if let tracked { commands.complete(tracked.id) }
+            throw error
         }
     }
 
@@ -840,5 +858,53 @@ private func sendRealtimeWireMessage(
         try await connection.send(.text(text))
     case let .binary(data):
         try await connection.send(.binary(data))
+    }
+}
+
+/// Protect unresolved IDs independently of the bounded history of completed commands.
+struct AIRealtimeCommandTracker {
+    private var pending = Set<String>()
+    private var recent = Set<String>()
+    private var history: [String] = []
+    private var offset = 0
+
+    mutating func begin(_ command: AIRealtimeClientEvent) throws -> (id: String, waits: Bool)? {
+        let candidate: String?
+        let waits: Bool
+        switch command {
+        case let .sessionUpdateWithEventID(_, id): candidate = id; waits = true
+        case let .inputAudioMute(id), let .inputAudioUnmute(id), let .contextAppend(_, _, id, _):
+            candidate = id; waits = true
+        case let .sessionStart(_, id), let .sessionClose(id), let .inputVideoAppend(_, _, id):
+            candidate = id; waits = false
+        case let .inputAudioAppendWithEventID(_, id): candidate = id; waits = false
+        default: return nil
+        }
+        guard let id = candidate else { return nil }
+        guard !pending.contains(id), !recent.contains(id) else {
+            throw AIError.invalidArgument(argument: "eventID", message: "Realtime command ID was already used. Retry with a fresh eventId.")
+        }
+        guard pending.count < 512 else {
+            throw AIError.invalidArgument(argument: "eventID", message: "Too many pending realtime commands.")
+        }
+        pending.insert(id)
+        return (id, waits)
+    }
+
+    mutating func receive(_ event: AIRealtimeServerEvent) {
+        switch event {
+        case let .commandAcknowledged(_, id?, _), let .correlatedError(_, _, id, _): complete(id)
+        default: break
+        }
+    }
+
+    mutating func complete(_ id: String) {
+        guard pending.remove(id) != nil else { return }
+        if history.count == 4096 {
+            recent.remove(history[offset])
+            history[offset] = id
+            offset = (offset + 1) % history.count
+        } else { history.append(id) }
+        recent.insert(id)
     }
 }

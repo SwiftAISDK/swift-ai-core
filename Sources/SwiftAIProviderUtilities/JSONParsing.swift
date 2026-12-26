@@ -29,6 +29,46 @@ public func parseJSON(_ text: String, schema: JSONValue? = nil) throws -> JSONVa
     return value
 }
 
+/// A validated JSON schema or a native validator that may transform the value.
+/// A callable validator is invoked with the input, never as a schema factory.
+public enum AIValidationSchema: Sendable {
+    case json(JSONValue)
+    case standard(@Sendable (JSONValue) async throws -> JSONValue)
+    case lazy(@Sendable () -> AIValidationSchema?)
+}
+
+public func validateTypes(_ value: JSONValue, schema: AIValidationSchema?) async throws -> JSONValue {
+    let resolved: AIValidationSchema?
+    if case .lazy(let factory) = schema {
+        resolved = factory()
+    } else {
+        resolved = schema
+    }
+    switch resolved {
+    case .json(let definition) where definition.objectValue != nil:
+        try AIJSONSchemaValidator.validate(value, schema: definition)
+        return value
+    case .standard(let validate):
+        do {
+            return try await validate(value)
+        } catch let error as AITypeValidationError {
+            throw error
+        } catch {
+            throw AITypeValidationError(value: value, path: "$", message: String(describing: error))
+        }
+    default:
+        throw AITypeValidationError(value: value, path: "$", message: "Expected a JSON schema or a native validator.")
+    }
+}
+
+public func safeValidateTypes(_ value: JSONValue, schema: AIValidationSchema?) async -> AIJSONParseResult {
+    do {
+        return .success(value: try await validateTypes(value, schema: schema), rawValue: value)
+    } catch {
+        return .failure(error: error, rawValue: value)
+    }
+}
+
 public func safeParseJSON(_ text: String, schema: JSONValue? = nil) -> AIJSONParseResult {
     let rawValue: JSONValue
     do {

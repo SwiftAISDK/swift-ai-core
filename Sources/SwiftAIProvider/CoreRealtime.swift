@@ -321,6 +321,8 @@ public enum AIRealtimeClientEvent: Equatable, Sendable {
     )
     case inputAudioAppend(audio: String)
     case inputAudioAppendWithEventID(audio: String, eventID: String)
+    /// A single base64-encoded still frame in a realtime video stream.
+    case inputVideoAppend(frame: String, mediaType: String, eventID: String? = nil)
     case inputAudioCommit
     case inputAudioClear
     case conversationItemCreate(AIRealtimeConversationItem)

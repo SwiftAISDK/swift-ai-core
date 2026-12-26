@@ -1443,11 +1443,7 @@ private let ecmaScriptWhitespace = CharacterSet.whitespacesAndNewlines.union(Cha
 
 private extension String {
     func strippingTrailingDots() -> String {
-        var result = self
-        while result.hasSuffix(".") {
-            result.removeLast()
-        }
-        return result
+        String(reversed().drop(while: { $0 == "." }).reversed())
     }
 }
 

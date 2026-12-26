@@ -4,7 +4,7 @@ import SwiftAITransport
 import SwiftAIProviderUtilities
 
 
-private let aiBatchUserAgent = "ai/7.1.5"
+private let aiBatchUserAgent = "ai/7.1.20"
 
 extension AI {
     /// Starts a provider-owned Batch V4 operation. Unlike the legacy text-only
@@ -642,17 +642,18 @@ private func convertImageBatchItemResult(
 ) -> ImageBatchItemResult {
     switch result {
     case let .succeeded(id, value):
-        return .succeeded(
-            id: id,
-            result: ImageBatchGenerationResult(
-                urls: value.urls,
-                base64Images: value.base64Images,
-                warnings: value.warnings,
-                usage: value.usage,
-                response: value.responseMetadata,
-                providerMetadata: value.providerMetadata
-            )
+        var result = ImageBatchGenerationResult(
+            urls: value.urls,
+            base64Images: value.base64Images,
+            warnings: value.warnings,
+            usage: value.usage,
+            response: value.responseMetadata,
+            providerMetadata: value.providerMetadata
         )
+        if !value.base64Images.isEmpty {
+            result.mediaTypes = resolvedImageMediaTypes(value.base64Images, value.mediaTypes)
+        }
+        return .succeeded(id: id, result: result)
     case let .failed(id, error, metadata):
         return .failed(id: id, error: error, providerMetadata: metadata)
     case let .cancelled(id, error, metadata):

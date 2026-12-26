@@ -33,7 +33,7 @@ struct TelemetryDispatcher: Sendable {
     func record(_ event: Telemetry.Event) async {
         guard isEnabled else { return }
         var emitted = filteredTelemetryEvent(redactedTelemetryEvent(event, redactor: redactor))
-        emitted.aiVersion = "7.1.5"
+        emitted.aiVersion = "7.1.20"
         for integration in integrations {
             await integration.record(emitted)
         }
@@ -71,7 +71,7 @@ struct TelemetryDispatcher: Sendable {
                     modelID: modelID,
                     execute: innerExecute
                 )
-                context.aiVersion = "7.1.5"
+                context.aiVersion = "7.1.20"
                 return try await integration.executeLanguageModelCall(context)
             }
         }
@@ -99,7 +99,7 @@ struct TelemetryDispatcher: Sendable {
                     toolName: toolName,
                     execute: innerExecute
                 )
-                context.aiVersion = "7.1.5"
+                context.aiVersion = "7.1.20"
                 return try await integration.executeTool(context)
             }
         }
@@ -166,6 +166,7 @@ struct AIToolLoopTelemetryContext: Sendable {
     }
 
     func recordStepEnd(_ step: AIToolStep) async {
+        guard dispatcher.isEnabled else { return }
         await dispatcher.record(telemetryEvent(
             kind: .stepEnd,
             callID: callID,

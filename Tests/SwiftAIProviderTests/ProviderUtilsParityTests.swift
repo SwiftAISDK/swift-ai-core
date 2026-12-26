@@ -13,6 +13,24 @@ private func pattern(_ regex: String, caseInsensitive: Bool = false) -> AISuppor
     }
 }
 
+@Test(arguments: [false, true])
+func isURLSupportedMatchesFromTheStartOnRepeatedChecks(_ anchored: Bool) throws {
+    let expression = try NSRegularExpression(pattern: "^https:")
+    let pattern = AISupportedURLPattern { url in
+        expression.firstMatch(in: url, options: anchored ? [.anchored] : [], range: NSRange(url.startIndex..., in: url)) != nil
+    }
+    let supported = ["image/*": [pattern]]
+    for _ in 0..<2 {
+        #expect(isURLSupported(mediaType: "image/png", url: "https://example.com/image", supportedURLs: supported))
+        #expect(!isURLSupported(mediaType: "image/png", url: "http://example.com", supportedURLs: supported))
+    }
+    let sticky = try NSRegularExpression(pattern: "example")
+    let prefix = AISupportedURLPattern { url in
+        sticky.firstMatch(in: url, options: [.anchored], range: NSRange(url.startIndex..., in: url)) != nil
+    }
+    #expect(!isURLSupported(mediaType: "image/png", url: "https://example.com/image", supportedURLs: ["image/*": [prefix]]))
+}
+
 @Test func isURLSupportedReturnsFalseWithoutSupportedURLs() {
     #expect(!isURLSupported(mediaType: "text/plain", url: "https://example.com", supportedURLs: [:]))
 }

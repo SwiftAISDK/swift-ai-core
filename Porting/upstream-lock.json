@@ -3,13 +3,13 @@
   "packages": [
     {
       "name": "ai",
-      "reviewedVersion": "7.1.5",
+      "reviewedVersion": "7.1.20",
       "ledgerKind": "core",
-      "evidence": "Packages/swift-ai-core/Porting/upstream-tests-ai.json and Docs/Archive/WeeklyUpstreamAudit20261213.json",
+      "evidence": "Packages/swift-ai-core/Porting/map.json and the package test suite. Matching-release comparison for 7.1.5 to 7.1.20.",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-6d/PNtC8xld2BgqLedvrjTfGuR3i8Blw3kWFdQzUb2cvYBgtujIqrE5qMG1uHdMZfLkUipUBHmGYdNLO4gKWyg==",
-      "sourceRef": "npm:ai@7.1.5",
-      "testRef": "2c6308e770ace7cbce9d83e953e123571b5119ba",
+      "archiveIntegrity": "sha512-G9WB3ySgM3Bz+0YsHcupuokODZAZucSgMZFXwa7GV8MjxD0njAM6lTabQ7n1K8YMpzTmvNUJtJ1Jgw0T6yIZsg==",
+      "sourceRef": "npm:ai@7.1.20",
+      "testRef": "f4c3032cce263d949347549d5e4d0404d63e91c5",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionMockModelV4",
@@ -54,17 +54,17 @@
         "VideoModelV3",
         "VideoModelV4"
       ],
-      "contractReview": "Port message summaries, exchange grouping and bounded selection, history validation, tool output rewriting and usage accumulation. Share the request retry budget across setup and retryable pre-output errors. Check OpenAI accepted SSE and custom provider lookup. Browser WebSocket chat envelope validation, Firefox Fetch reconnect and Node integrations are outside existing Swift adapters."
+      "contractReview": "Direct realtime server connections, ordered commands and finalization, streaming text replay, tool approval cancellation, background execution, array retries, tagged values and typed UI history. Browser capture and TypeScript declaration checks are platform-specific."
     },
     {
       "name": "@ai-sdk/provider",
-      "reviewedVersion": "4.0.40",
+      "reviewedVersion": "4.0.43",
       "ledgerKind": "core",
-      "evidence": "Docs/CoreV6Parity.md; 2026-11-01 delta: Docs/Archive/WeeklyUpstreamAudit20261101.json; 2026-11-08 delta: Docs/Archive/WeeklyUpstreamAudit20261108.json; 2026-11-14 delta: Docs/Archive/WeeklyUpstreamAudit20261114.json; 2026-11-22 delta: Docs/Archive/WeeklyUpstreamAudit20261122.json; 2026-12-06 delta: Docs/Archive/WeeklyUpstreamAudit20261206.json",
+      "evidence": "Packages/swift-ai-core/Porting/map.json and the package test suite. Matching-release comparison for 4.0.40 to 4.0.43.",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==",
-      "sourceRef": "npm:@ai-sdk/provider@4.0.40",
-      "testRef": "2052b77ab22e6a6f86389752557e260db939d152",
+      "archiveIntegrity": "sha512-DjOYOdZ3dzi5aexmgNpea2TXVOCFqgnfpMmOovSzo8QOXwVLHI4PiG6Xm6YPL283bcPzJ/lfv1QTtdD0HnzTmg==",
+      "sourceRef": "npm:@ai-sdk/provider@4.0.43",
+      "testRef": "187b1b2b9cc07f4eee90acd186cad2ec6fe4bf04",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionModelV4",
@@ -89,17 +89,17 @@
         "VideoModelV3",
         "VideoModelV4"
       ],
-      "contractReview": "Reviewed the published archive and the matching-release behavior delta. The referenced audit records current translations and retained historical coverage limits."
+      "contractReview": "Add per-image media types, realtime video frames and tagged serializable values. Swift trees model big integers, special numbers, dates, views, maps and sets with value semantics. JS property descriptors and TypeScript option inference are platform-specific."
     },
     {
       "name": "@ai-sdk/provider-utils",
-      "reviewedVersion": "5.0.92",
+      "reviewedVersion": "5.0.99",
       "ledgerKind": "core",
-      "evidence": "Packages/swift-ai-core/Porting/upstream-tests-provider-utils.json and Docs/Archive/WeeklyUpstreamAudit20261213.json",
+      "evidence": "Packages/swift-ai-core/Porting/map.json and the package test suite. Matching-release comparison for 5.0.92 to 5.0.99.",
       "reviewStatus": "imported-reviewed-with-gaps",
-      "archiveIntegrity": "sha512-Eg94P7wF2/iaVn5hYcpbfCbvy+6PO9e7srTQS9+6sx/rXyzcP00iOrTz4inRjfsV5m+csThYt5jg6WR04GLY/g==",
-      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.92",
-      "testRef": "2c6308e770ace7cbce9d83e953e123571b5119ba",
+      "archiveIntegrity": "sha512-ipq+05Rc8X9CrtCHGBi/t9HUs6BQpW7rlAKp9ddCuJufNufdcbO7adsywg/FUswF0mzap+sGDrdls1K0PoYMlg==",
+      "sourceRef": "npm:@ai-sdk/provider-utils@5.0.99",
+      "testRef": "a57710c493348f2f5f67140938910ea2d23fbfee",
       "testRefRelationship": "matching-release",
       "contractFamilies": [
         "DecisionModelV4",
@@ -108,7 +108,7 @@
         "StreamingSpeechModelV4",
         "TranscriptionModelV4"
       ],
-      "contractReview": "Represent summary markers on native AIMessage and omit them from provider prompt conversion. Reviewed in-place header merging with the Swift dictionary precedence. The eight release test edits emit the same JavaScript. Verified native history, binary data, typed references and GET response behavior."
+      "contractReview": "Add the tagged JSON codec, native value validation and linear trailing-dot normalization. Handle bounded background work through the Anthropic wait tool. JavaScript schema libraries, browser prototypes, Symbol keys and durable Harness replay are outside the native runtime."
     }
   ]
 }

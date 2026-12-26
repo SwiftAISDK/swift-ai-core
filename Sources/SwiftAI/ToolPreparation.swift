@@ -24,7 +24,7 @@ func prepareTextStep(
     normalizeRequest: Bool = false
 ) async throws -> AIPreparedTextStep {
     let prepared = try await prepareStep?(context)
-    let tools = try await discovery.prepare(tools: prepared?.executableTools ?? executableTools, routing: toolCallers)
+    let tools = try await discovery.prepare(tools: prepared?.executableTools ?? executableTools, routing: toolCallers, messages: (prepared?.request ?? context.request).messages)
     var modelTools = try toolsByName(from: tools.modelTools)
     let directExecutionTools = tools.executionTools.filter { modelTools[$0.name] != nil }
     let executionToolsByName = try toolsByName(from: directExecutionTools)
@@ -346,6 +346,8 @@ func validateApprovedToolApprovals(
     var invalid: [AIInvalidCollectedToolApproval] = []
 
     for collectedApproval in approvedToolApprovals {
+        try request.abortSignal?.throwIfAborted()
+        try Task.checkCancellation()
         var approval = collectedApproval
         let definition = toolsByName[approval.toolCall.name]
         approval.toolCall.toolMetadata = definition?.metadata
@@ -413,6 +415,8 @@ func validateApprovedToolApprovals(
             ))
             continue
         }
+        try request.abortSignal?.throwIfAborted()
+        try Task.checkCancellation()
         guard revalidatedArguments == arguments else {
             invalid.append(AIInvalidCollectedToolApproval(
                 approval: approval,
@@ -434,6 +438,8 @@ func validateApprovedToolApprovals(
             toolApproval: toolApproval
         )
 
+        try request.abortSignal?.throwIfAborted()
+        try Task.checkCancellation()
         if case let .denied(reason) = approvalStatus {
             var deniedApproval = approval
             deniedApproval.approvalResponse.approved = false

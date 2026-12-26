@@ -36,6 +36,18 @@ import SwiftAIProvider
     }
 }
 
+@Test func downloadURLValidationHandlesLongDotRunsAndTrailingDots() throws {
+    let dots = String(repeating: ".", count: 100_000)
+    let allowed = "https://host\(dots)example.com/file"
+    var start = ContinuousClock.now
+    #expect(try validateDownloadURL(allowed).absoluteString == allowed)
+    #expect(ContinuousClock.now - start < .seconds(1))
+    start = ContinuousClock.now
+    #expect(throws: AIError.self) { try validateDownloadURL("http://host\(dots)localhost/file") }
+    #expect(ContinuousClock.now - start < .seconds(1))
+    #expect(throws: AIError.self) { try validateDownloadURL("http://localhost../file") }
+}
+
 @Test func downloadURLValidationBlocksLocalHostnames() {
     let blocked = [
         "http://localhost/file",

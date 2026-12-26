@@ -64,9 +64,37 @@ struct LanguageStreamToolStep {
     var orderedContent: [AIResultContentPart] = []
     var contentIndicesByStreamKey: [String: Int] = [:]
     var hasUnterminatedInBandError = false
+    private(set) var activeTextIDs = Set<String>()
+    private(set) var activeReasoningIDs = Set<String>()
+
+    /// Validate part lifetimes even for a consumer which discards payloads.
+    mutating func recordChecked(_ part: LanguageStreamPart, collect: Bool = true, includePreliminary: Bool = false) throws {
+        switch part {
+        case .textStart(let id, _): activeTextIDs.insert(id)
+        case .reasoningStart(let id, _): activeReasoningIDs.insert(id)
+        case .textDeltaPart(let id, _, _), .textEnd(let id, _), .textEndWithCitations(let id, _, _):
+            guard activeTextIDs.contains(id) else {
+                throw AIError.invalidResponse(provider: "stream", message: "text part \(id) not found")
+            }
+            if case .textDeltaPart = part {} else { activeTextIDs.remove(id) }
+        case .reasoningDeltaPart(let id, _, _), .reasoningEnd(let id, _):
+            guard activeReasoningIDs.contains(id) else {
+                throw AIError.invalidResponse(provider: "stream", message: "reasoning part \(id) not found")
+            }
+            if case .reasoningEnd = part { activeReasoningIDs.remove(id) }
+        case .resetStep: self = LanguageStreamToolStep()
+        default: break
+        }
+        guard collect else { return }
+        if case .toolResult(let result) = part, result.preliminary, includePreliminary {
+            orderedContent.append(.toolResult(result))
+        } else { record(part) }
+    }
 
     mutating func record(_ part: LanguageStreamPart) {
         switch part {
+        case .resetStep:
+            self = LanguageStreamToolStep()
         case let .requestMetadata(metadata):
             requestMetadata = sanitizedRequestMetadata(metadata)
         case let .streamStart(partWarnings):
@@ -160,6 +188,7 @@ struct LanguageStreamToolStep {
 
     mutating func mergeTextContentMetadata(id: String, providerMetadata: [String: JSONValue], citations: [AICitation] = []) {
         let key = "text:\(id)"
+        ensureTextContent(id: id, providerMetadata: providerMetadata)
         guard let index = contentIndicesByStreamKey[key],
               case let .text(existing, existingMetadata) = orderedContent[index] else {
             return
@@ -455,6 +484,7 @@ func forwardLanguageStream(
     for try await event in stream {
         try Task.checkCancellation()
         guard case let .part(part) = event else {
+            if !step.orderedContent.isEmpty { continuation.yield(.resetStep) }
             step = LanguageStreamToolStep()
             inputToolNamesByID.removeAll()
             validatedToolContextIDs.removeAll()
@@ -716,4 +746,22 @@ func isStopConditionMet(_ stopConditions: [AIStopCondition], steps: [AIToolStep]
         }
     }
     return false
+}
+
+/// Strict consumer for canonical language stream lifecycles. Disable collection
+/// to check open IDs without retaining output. Each reset starts a new snapshot.
+public struct AIStreamContentAccumulator: Sendable {
+    private var step = LanguageStreamToolStep()
+    private let collect: Bool
+    private let includePreliminary: Bool
+    public var content: [AIResultContentPart] { step.orderedContent }
+
+    public init(collectContent: Bool = true, includePreliminaryToolResults: Bool = false) {
+        collect = collectContent
+        includePreliminary = includePreliminaryToolResults
+    }
+
+    public mutating func consume(_ part: LanguageStreamPart) throws {
+        try step.recordChecked(part, collect: collect, includePreliminary: includePreliminary)
+    }
 }

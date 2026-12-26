@@ -6,16 +6,36 @@ public struct AIStreamTextEndEvent: Equatable, Sendable {
     public let finishReason: String?
     public let stoppedBy: AITextStoppedBy
     public let usage: TokenUsage?
+    public let citations: [AICitation]
 }
 
 /// Text parts and the independently awaitable completion of the same stream.
 public struct AITextStreamingResult: Sendable {
-    public let parts: AsyncThrowingStream<LanguageStreamPart, Error>
+    private let distribution: TextStreamDistribution
+    private let owner: TextStreamOwner
     private let completionTask: Task<AIStreamTextEndEvent, Error>
+    private let state: AISteeringStepResults?
 
-    init(parts: AsyncThrowingStream<LanguageStreamPart, Error>, completionTask: Task<AIStreamTextEndEvent, Error>) {
-        self.parts = parts
+    init(distribution: TextStreamDistribution, completionTask: Task<AIStreamTextEndEvent, Error>, state: AISteeringStepResults?) {
+        self.distribution = distribution
+        self.owner = TextStreamOwner(distribution)
         self.completionTask = completionTask
+        self.state = state
+    }
+
+    public var parts: AsyncThrowingStream<LanguageStreamPart, Error> { distribution.stream() }
+
+    public var text: String {
+        get async throws {
+            guard distribution.supportsReplay else { throw AITextStreamReadError.unavailableWithMinimalRetention }
+            _ = try await completionTask.value
+            return state?.steps.last?.text ?? ""
+        }
+    }
+
+    public func consumeStream(onError: (@Sendable (Error) async -> Void)? = nil) async throws {
+        do { for try await _ in parts {} }
+        catch { await onError?(error); throw error }
     }
 
     public var completion: AIStreamTextEndEvent { get async throws { try await completionTask.value } }
@@ -118,6 +138,8 @@ extension AI {
         onError: AIGenerationOnError? = nil,
         onAbort: AIStreamTextOnAbort? = nil,
         onWarning: AICallback<AIWarningLogEvent>? = nil,
+        retention: AITextStreamRetention = .replay,
+        onChunk: AICallback<LanguageStreamPart>? = nil,
         onEnd: AICallback<AIStreamTextEndEvent>? = nil
     ) -> AITextStreamingResult {
         let state = AISteeringStepResults()
@@ -141,12 +163,17 @@ extension AI {
         } else {
             makeStream()
         }
-        let (parts, continuation) = AsyncThrowingStream<LanguageStreamPart, Error>.makeStream()
+        let distribution = TextStreamDistribution(retention: retention)
         let task = Task {
+            let registration = request.abortSignal?.addAbortHandler { reason in
+                distribution.abort(reason: reason)
+            }
+            defer { registration?.cancel() }
             do {
                 for try await part in stream {
                     try Task.checkCancellation()
-                    continuation.yield(part)
+                    if let onChunk { try? await onChunk(part) }
+                    try await distribution.publish(part)
                 }
                 try Task.checkCancellation()
                 try request.abortSignal?.throwIfAborted()
@@ -161,19 +188,18 @@ extension AI {
                     approvalResponses: finalStep.toolApprovalResponses
                 )
                 let usage: TokenUsage? = steps.reduce(nil) { sumTokenUsage($0, $1.usage) }
-                let end = AIStreamTextEndEvent(finishReason: finalStep.finishReason, stoppedBy: stoppedBy, usage: usage)
-                await notify(event: end, callback: onEnd)
-                continuation.finish()
+                let end = AIStreamTextEndEvent(finishReason: finalStep.finishReason, stoppedBy: stoppedBy, usage: usage,
+                    citations: finalStep.content.flatMap(\.citations))
+                if let onEnd { await notify(event: end, callback: onEnd) }
+                await distribution.finish(.success(()))
                 return end
             } catch {
-                continuation.finish(throwing: error)
+                await distribution.finish(.failure(error))
                 throw error
             }
         }
-        continuation.onTermination = { termination in
-            if case .cancelled = termination { task.cancel() }
-        }
-        return AITextStreamingResult(parts: parts, completionTask: task)
+        distribution.bindCancellation { task.cancel() }
+        return AITextStreamingResult(distribution: distribution, completionTask: task, state: retention == .replay ? state : nil)
     }
 }
 

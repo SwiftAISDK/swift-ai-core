@@ -25,7 +25,7 @@ import SwiftAIProviderUtilities
             #expect(request.inputAudioFormat == format)
             #expect(request.includeRawChunks)
             #expect(request.providerOptions == ["test": ["foo": "bar"]])
-            #expect(request.headers["user-agent"] == "test ai/7.1.5")
+            #expect(request.headers["user-agent"] == "test ai/7.1.20")
             var audio = request.audio.makeAsyncIterator()
             let bytes = try await audio.next()
             #expect(bytes == sample)

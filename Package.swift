@@ -22,7 +22,7 @@ let package = Package(
         .target(name: "SwiftAITransport", dependencies: ["SwiftAIProvider"]),
         .testTarget(name: "SwiftAITests", dependencies: ["SwiftAI", "SwiftAIProvider", "SwiftAITransport", "SwiftAIProviderUtilities"]),
         .testTarget(name: "SwiftAIProviderTests", dependencies: ["SwiftAIProvider"]),
-        .testTarget(name: "SwiftAIProviderUtilitiesTests", dependencies: ["SwiftAIProviderUtilities", "SwiftAIProvider", "SwiftAITransport"]),
+        .testTarget(name: "SwiftAIProviderUtilitiesTests", dependencies: ["SwiftAIProviderUtilities", "SwiftAIProvider", "SwiftAITransport"], resources: [.process("Fixtures")]),
         .testTarget(name: "SwiftAITransportTests", dependencies: ["SwiftAITransport", "SwiftAIProvider"])
     ],
     swiftLanguageModes: [.v6]

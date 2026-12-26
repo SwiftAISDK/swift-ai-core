@@ -687,21 +687,66 @@ public func smoothStream(
     }
 }
 
+// Keep fixed-size fingerprints for output already sent. Only a possible
+// prefix replay needs its original chunk boundaries buffered for the consumer.
+private struct TextStreamFingerprint: Equatable {
+    var count = 0
+    var first: UInt32 = 0x811c9dc5
+    var second: UInt32 = 0x9e3779b9
+    mutating func append(_ text: String) {
+        for unit in text.utf16 {
+            first = (first ^ UInt32(unit)) &* 0x01000193
+            second = (second ^ UInt32(unit)) &* 0x85ebca6b
+            count += 1
+        }
+    }
+}
+
 public func toTextStream(
     _ stream: AsyncThrowingStream<LanguageStreamPart, Error>
 ) -> AsyncThrowingStream<String, Error> {
     AsyncThrowingStream { continuation in
         let task = Task {
             do {
+                var sent: [String: TextStreamFingerprint] = [:]
+                var previous: [String: TextStreamFingerprint] = [:]
+                var held: [String: [String]] = [:]
+                var order: [String] = []
+                func flush(_ id: String) {
+                    previous[id] = nil
+                    guard let chunks = held.removeValue(forKey: id) else { return }
+                    order.removeAll { $0 == id }
+                    for chunk in chunks { continuation.yield(chunk) }
+                }
                 for try await part in canonicalLanguageStream(stream, providerID: "text-stream") {
                     try Task.checkCancellation()
                     switch part {
-                    case let .textDeltaPart(_, delta, _):
-                        continuation.yield(delta)
-                    default:
-                        break
+                    case .resetStep:
+                        previous = sent
+                        sent.removeAll()
+                        held.removeAll()
+                        order.removeAll()
+                    case let .textDeltaPart(id, delta, _):
+                        sent[id, default: .init()].append(delta)
+                        guard let target = previous[id], let now = sent[id] else {
+                            continuation.yield(delta)
+                            continue
+                        }
+                        if held[id] == nil { order.append(id) }
+                        held[id, default: []].append(delta)
+                        if now.count >= target.count {
+                            if now == target { held[id] = [] }
+                            flush(id)
+                        }
+                    case let .textEnd(id, _), let .textEndWithCitations(id, _, _): flush(id)
+                    case .finish, .finishMetadata:
+                        for id in order { flush(id) }
+                        sent.removeAll()
+                        previous.removeAll()
+                    default: break
                     }
                 }
+                for id in order { flush(id) }
                 continuation.finish()
             } catch {
                 continuation.finish(throwing: error)

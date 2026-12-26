@@ -183,6 +183,8 @@ extension AI {
         )
 
         let toolDiscovery = AIToolDiscoveryState()
+        let asyncTools = AIAsyncToolExecution()
+        defer { asyncTools.cancel() }
         for index in 0..<maxSteps {
             if index > 0 {
                 try initialRequest.abortSignal?.throwIfAborted()
@@ -306,8 +308,10 @@ extension AI {
             }
             result.toolCalls = forwardedCalls
             result.replaceToolCallContent(with: forwardedCalls)
-            let executableCalls = result.toolCalls.filter { !$0.providerExecuted && !preExecutionToolResultIDs.contains($0.id) && !schemaOnlyToolNames.contains($0.name) }
-            let unresolvedCalls = result.toolCalls.filter { !$0.providerExecuted && !preExecutionToolResultIDs.contains($0.id) && schemaOnlyToolNames.contains($0.name) }
+            let waitName = stepRequest.tools.first { $0.value["id"] == "anthropic.wait_20261101" }?.key
+            let executableCalls = result.toolCalls.filter { !$0.providerExecuted && !preExecutionToolResultIDs.contains($0.id) && (!schemaOnlyToolNames.contains($0.name) || $0.name == waitName) }
+            let hasPending = await asyncTools.hasPending
+            let unresolvedCalls = result.toolCalls.filter { !$0.providerExecuted && !preExecutionToolResultIDs.contains($0.id) && schemaOnlyToolNames.contains($0.name) && $0.name != waitName }
             if !preExecutionToolResults.isEmpty {
                 allToolResults.append(contentsOf: preExecutionToolResults)
                 result.appendGeneratedToolContent(
@@ -317,7 +321,7 @@ extension AI {
                 )
             }
 
-            if executableCalls.isEmpty || !isAutomaticToolExecutionAllowed(finishReason: result.finishReason) {
+            if (executableCalls.isEmpty && !hasPending) || !isAutomaticToolExecutionAllowed(finishReason: result.finishReason) {
                 let finalContent = allContent + result.content
                 let finalResponseMessages = responseMessages + (try await makeResponseMessages(from: result.content))
                 var finalStep = AIToolStep(
@@ -387,17 +391,34 @@ extension AI {
                 return result
             }
 
-            let toolExecution = try await executeToolCalls(
-                executableCalls,
-                toolsByName: executionToolsByName,
-                request: stepRequest,
-                toolApproval: toolApproval,
-                toolApprovalSecret: toolApprovalSecret,
-                repairToolCall: repairToolCall,
-                telemetry: toolTelemetry,
-                stepIndex: index,
-                convertToolErrorsToResults: true
-            )
+            let toolExecution: AIToolExecutionBatch
+            if waitName != nil || hasPending {
+                toolExecution = try await asyncTools.execute(
+                    executableCalls,
+                    tools: executionToolsByName,
+                    request: stepRequest,
+                    pausing: index == maxSteps - 1 || !unresolvedCalls.isEmpty ||
+                                    stopWhen.contains { ($0.stepLimit ?? 0) <= index + 1 },
+                    canSend: result.rawValue["stop_reason"] != "pause_turn",
+                    toolApproval: toolApproval,
+                    toolApprovalSecret: toolApprovalSecret,
+                    repairToolCall: repairToolCall,
+                    telemetry: toolTelemetry,
+                    stepIndex: index
+                )
+            } else {
+                toolExecution = try await executeToolCalls(
+                    executableCalls,
+                    toolsByName: executionToolsByName,
+                    request: stepRequest,
+                    toolApproval: toolApproval,
+                    toolApprovalSecret: toolApprovalSecret,
+                    repairToolCall: repairToolCall,
+                    telemetry: toolTelemetry,
+                    stepIndex: index,
+                    convertToolErrorsToResults: true
+                )
+            }
             allApprovalRequests.append(contentsOf: toolExecution.approvalRequests)
             allApprovalResponses.append(contentsOf: toolExecution.approvalResponses)
             allToolResults.append(contentsOf: toolExecution.results)

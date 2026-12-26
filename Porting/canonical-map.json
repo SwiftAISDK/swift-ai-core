@@ -11,7 +11,9 @@
       "tests": [
         "packages/provider/src/errors/get-error-message.test.ts",
         "packages/provider/src/json-value/json-value.test-d.ts",
-        "packages/provider/src/realtime-model/v4/realtime-model-v4.test-d.ts"
+        "packages/provider/src/realtime-model/v4/realtime-model-v4.test-d.ts",
+        "packages/provider/src/serializable-value/is-serializable-value.test.ts",
+        "packages/provider/src/serializable-value/serializable-value.test-d.ts"
       ]
     },
     {
@@ -81,6 +83,7 @@
         "packages/provider-utils/src/schema.test-d.ts",
         "packages/provider-utils/src/schema.test.ts",
         "packages/provider-utils/src/secure-json-parse.test.ts",
+        "packages/provider-utils/src/serializable-value.test.ts",
         "packages/provider-utils/src/serialize-model-options.test.ts",
         "packages/provider-utils/src/speech-stream-envelope.test.ts",
         "packages/provider-utils/src/streaming-tool-call-argument-state.test.ts",
@@ -414,6 +417,7 @@
       "Packages/swift-ai-core/Sources/SwiftAI/AI.swift",
       "Packages/swift-ai-core/Sources/SwiftAI/AIAgent.swift",
       "Packages/swift-ai-core/Sources/SwiftAI/AIArrayOutputStreamParser.swift",
+      "Packages/swift-ai-core/Sources/SwiftAI/AIAsyncToolExecution.swift",
       "Packages/swift-ai-core/Sources/SwiftAI/AIChatTransport.swift",
       "Packages/swift-ai-core/Sources/SwiftAI/AIDecisionTelemetry.swift",
       "Packages/swift-ai-core/Sources/SwiftAI/AIEvaluationTelemetry.swift",
@@ -574,7 +578,12 @@
       "Packages/swift-ai-core/Sources/SwiftAITransport/ProviderHTTPClient.swift",
       "Packages/swift-ai-core/Sources/SwiftAITransport/ProviderHTTPConfiguration.swift",
       "Packages/swift-ai-core/Sources/SwiftAITransport/ProviderURL.swift",
-      "Packages/swift-ai-core/Sources/SwiftAITransport/ServerSentEvents.swift"
+      "Packages/swift-ai-core/Sources/SwiftAITransport/ServerSentEvents.swift",
+      "Packages/swift-ai-core/Sources/SwiftAIProvider/SerializableValue.swift",
+      "Packages/swift-ai-core/Sources/SwiftAIProviderUtilities/SerializableValue.swift",
+      "Packages/swift-ai-core/Sources/SwiftAIProviderUtilities/JSONBinaryFieldScanner.swift",
+      "Packages/swift-ai-core/Sources/SwiftAI/AIRealtimeConnection.swift",
+      "Packages/swift-ai-core/Sources/SwiftAI/TextStreamDistribution.swift"
     ],
     "tests": [
       "Packages/swift-ai-core/Tests/SwiftAIProviderTests/CoreContractTests.swift",
@@ -633,9 +642,18 @@
       "Packages/swift-ai-core/Tests/SwiftAITransportTests/RecordingTransport.swift",
       "Packages/swift-ai-core/Tests/SwiftAITransportTests/ServerSentEventLimitUpstreamTests.swift",
       "Packages/swift-ai-core/Tests/SwiftAITransportTests/ServerSentEventParserTests.swift",
-      "Packages/swift-ai-core/Tests/SwiftAITransportTests/Weekly20261101CredentialTests.swift"
+      "Packages/swift-ai-core/Tests/SwiftAITransportTests/Weekly20261101CredentialTests.swift",
+      "Packages/swift-ai-core/Tests/SwiftAIProviderTests/SerializableValueTests.swift",
+      "Packages/swift-ai-core/Tests/SwiftAIProviderUtilitiesTests/SerializableValueCodecTests.swift",
+      "Packages/swift-ai-core/Tests/SwiftAIProviderUtilitiesTests/JSONBinaryFieldScannerTests.swift",
+      "Packages/swift-ai-core/Tests/SwiftAITests/RealtimeConnectionReleaseTests.swift",
+      "Packages/swift-ai-core/Tests/SwiftAITests/CoreReleaseContractsTests.swift",
+      "Packages/swift-ai-core/Tests/SwiftAITests/TextStreamDistributionReleaseTests.swift",
+      "Packages/swift-ai-core/Tests/SwiftAITests/AsyncToolReleaseTests.swift"
     ],
-    "resources": []
+    "resources": [
+      "Packages/swift-ai-core/Tests/SwiftAIProviderUtilitiesTests/Fixtures/scanner-documents.json"
+    ]
   },
   "differences": [
     {
@@ -651,5 +669,5 @@
       "reason": "2026-11-15: reviewed ai 7.0.172 -> 7.0.173 with integrity-verified archives and exact matching-release tests. Source, declarations, changed scenarios and explicit remaining gaps are recorded in Docs/WeeklyUpstreamAudit20261115.json; no full-package or paid/live-service parity claim."
     }
   ],
-  "reviewNote": "2026-11-14: published old/latest source and declarations plus exact matching-release changed tests reviewed independently. Core Extraction V4, explicit URL download hooks, incremental array snapshots and provider-owned telemetry views; MCP discovery network-error propagation, baseUriDomains and strict OAuth endpoint trust. See Docs/WeeklyUpstreamAudit20261114.json for per-package/per-file dispositions. Existing broader product gaps remain; delta review is not full-package or live-service parity."
+  "reviewNote": "2026-11-14: published old/latest source and declarations plus exact matching-release changed tests reviewed independently. Core Extraction V4, explicit URL download hooks, incremental array snapshots and provider-owned telemetry views; MCP discovery network-error propagation, baseUriDomains and strict OAuth endpoint trust. See Docs/WeeklyUpstreamAudit20261114.json for per-package/per-file dispositions. Existing broader product gaps remain; delta review is not full-package or live-service parity. Add per-image media types, realtime video frames and tagged serializable values. Swift trees model big integers, special numbers, dates, views, maps and sets with value semantics. JS property descriptors and TypeScript option inference are platform-specific. Add the tagged JSON codec, native value validation and linear trailing-dot normalization. Handle bounded background work through the Anthropic wait tool. JavaScript schema libraries, browser prototypes, Symbol keys and durable Harness replay are outside the native runtime."
 }

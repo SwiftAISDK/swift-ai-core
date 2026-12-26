@@ -230,6 +230,7 @@ extension AI {
             ) {
                 attempts.beginAttempt()
                 var result = try await model.generateImage(request)
+                result.resolveImageMediaTypes()
                 if result.requestMetadata == AIRequestMetadata() {
                     result.requestMetadata = imageGenerationRequestMetadata(request)
                 }
@@ -243,6 +244,7 @@ extension AI {
                         responseMetadata: result.responseMetadata
                     )]
                 }
+                if result.calls.count == 1 { result.calls[0].mediaTypes = result.mediaTypes }
                 attempts.record(result)
                 guard !result.urls.isEmpty || !result.base64Images.isEmpty else {
                     if result.isRetryable == false {
@@ -324,6 +326,7 @@ extension AI {
             _ = try await withRetry(policy: retryPolicy, abortSignal: request.abortSignal) {
                 attempts.beginAttempt()
                 var result = try await model.generateImage(request)
+                result.resolveImageMediaTypes()
                 if result.requestMetadata == AIRequestMetadata() {
                     result.requestMetadata = imageGenerationRequestMetadata(request)
                 }
@@ -337,6 +340,7 @@ extension AI {
                         responseMetadata: result.responseMetadata
                     )]
                 }
+                if result.calls.count == 1 { result.calls[0].mediaTypes = result.mediaTypes }
                 attempts.append(result)
                 if result.urls.isEmpty && result.base64Images.isEmpty && result.isRetryable != false {
                     throw AIRetryableEmptyImageResultError()
@@ -377,6 +381,9 @@ extension AI {
             }
         }
         merged.providerMetadata = metadata
+        if !merged.base64Images.isEmpty {
+            merged.mediaTypes = results.flatMap { $0.mediaTypes ?? [] }
+        }
         return merged
     }
 
@@ -1080,4 +1087,23 @@ private func resolvedSpeechMediaType(
     }
 
     return "audio/mp3"
+}
+extension ImageGenerationResult {
+    mutating func resolveImageMediaTypes() {
+        if !base64Images.isEmpty {
+            mediaTypes = resolvedImageMediaTypes(base64Images, mediaTypes)
+        }
+        for index in calls.indices where !calls[index].base64Images.isEmpty {
+            calls[index].mediaTypes = resolvedImageMediaTypes(calls[index].base64Images, calls[index].mediaTypes ?? mediaTypes)
+        }
+    }
+}
+
+func resolvedImageMediaTypes(_ images: [String], _ reported: [String?]?) -> [String?] {
+    images.enumerated().map { index, image in
+        if let reported, reported.indices.contains(index), let type = reported[index], !type.isEmpty, type != "application/octet-stream" {
+            return type
+        }
+        return detectMediaType(base64: image, topLevelType: "image") ?? "image/png"
+    }
 }
